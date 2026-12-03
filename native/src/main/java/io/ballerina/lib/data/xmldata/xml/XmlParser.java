@@ -547,6 +547,7 @@ class XmlParser {
                 throw DiagnosticLog.error(DiagnosticErrorCode.REQUIRED_ATTRIBUTE_NOT_PRESENT, attribute.getFieldName());
             }
         }
+        DataUtils.validateFixedLengthArrays(xmlParserData, xmlParserData.currentNode);
     }
 
     private void readElement(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData) {

@@ -20,6 +20,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#6907] Reject a repeated element for a non-array record rest type, project elements with child elements out of simple rest types, keep the text of an element with attributes in a simple rest type, and reject an empty element for a non-nilable, non-array simple rest type](https://github.com/ballerina-platform/ballerina-library/issues/6907)
 - [[#9431] Fix the `NullPointerException` in `parseAsType` when a fixed-length array field is absent](https://github.com/ballerina-platform/ballerina-library/issues/9431)
 - [[#9977] Fix the `NullPointerException` in `parseAsType` for an array field with a default value](https://github.com/ballerina-platform/ballerina-library/issues/9977)
+- [[#9828] Return an error when a fixed-length array field has fewer elements than its length and its member type has no filler value](https://github.com/ballerina-platform/ballerina-library/issues/9828)
 
 ## [1.7.1] - 2026-10-16
 ### Changed

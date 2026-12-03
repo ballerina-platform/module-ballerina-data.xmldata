@@ -85,3 +85,75 @@ function testArrayFieldWithDefaultValue() {
     OrderWithDefaultCodes|error f = parseAsType(xml `<Order><number>A1</number></Order>`);
     test:assertEquals(f, {number: "A1", code: [7]});
 }
+
+type FixedPair record {|
+    TeamMember[2] p;
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testFixedLengthArrayFieldWithTooFewElements() {
+    string input = "<r><p><name>x</name></p></r>";
+    string expected = "array size is not compatible with the expected size";
+
+    FixedPair|error a = parseString(input);
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), expected);
+
+    FixedPair|error b = parseAsType(xml `<r><p><name>x</name></p></r>`);
+    test:assertTrue(b is Error);
+    test:assertEquals((<error>b).message(), expected);
+
+    FixedPair|error c = parseString(input, {enableConstraintValidation: false});
+    test:assertTrue(c is Error);
+    test:assertEquals((<error>c).message(), expected);
+
+    FixedPair|error d = parseAsType(xml `<r><p><name>x</name></p></r>`, {enableConstraintValidation: false});
+    test:assertTrue(d is Error);
+    test:assertEquals((<error>d).message(), expected);
+}
+
+type FixedIntPair record {|
+    int[2] p;
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testFixedLengthArrayFieldWithFillerMemberAndTooFewElements() {
+    FixedIntPair|error a = parseString("<r><p>1</p></r>");
+    test:assertEquals(a, {p: [1, 0]});
+
+    FixedIntPair|error b = parseAsType(xml `<r><p>1</p></r>`);
+    test:assertEquals(b, {p: [1, 0]});
+}
+
+type FixedNilablePair record {|
+    TeamMember?[2] p;
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testFixedLengthNilableArrayFieldWithTooFewElements() {
+    FixedNilablePair|error a = parseString("<r><p><name>x</name></p></r>");
+    test:assertEquals(a, {p: [{name: "x"}, ()]});
+
+    FixedNilablePair|error b = parseAsType(xml `<r><p><name>x</name></p></r>`);
+    test:assertEquals(b, {p: [{name: "x"}, ()]});
+}
+
+type FixedPairWithDefault record {|
+    TeamMember[2] p = [{name: "a"}, {name: "b"}];
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testFixedLengthArrayFieldWithDefaultAndTooFewElements() {
+    string expected = "array size is not compatible with the expected size";
+
+    FixedPairWithDefault|error a = parseString("<r><p><name>x</name></p></r>");
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), expected);
+
+    FixedPairWithDefault|error b = parseAsType(xml `<r><p><name>x</name></p></r>`);
+    test:assertTrue(b is Error);
+    test:assertEquals((<error>b).message(), expected);
+
+    FixedPairWithDefault|error c = parseAsType(xml `<r></r>`);
+    test:assertEquals(c, {p: [{name: "a"}, {name: "b"}]});
+}
