@@ -18,6 +18,7 @@
 
 package io.ballerina.lib.data.xmldata.utils;
 
+import io.ballerina.runtime.api.Module;
 import io.ballerina.runtime.api.creators.ErrorCreator;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.values.BError;
@@ -46,8 +47,20 @@ public class DiagnosticLog {
         return MessageFormat.format(msgKey, args);
     }
 
+    public static BError toXmlError(BError error) {
+        Module errorModule = error.getType().getPackage();
+        if (errorModule != null && errorModule.equals(ModuleUtils.getModule())) {
+            return error;
+        }
+        return createXmlError(error.getMessage(), error);
+    }
+
     public static BError createXmlError(String message) {
+        return createXmlError(message, null);
+    }
+
+    public static BError createXmlError(String message, BError cause) {
         return ErrorCreator.createError(ModuleUtils.getModule(), ERROR, StringUtils.fromString(message),
-                null, null);
+                cause, null);
     }
 }

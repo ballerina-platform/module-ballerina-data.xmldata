@@ -123,7 +123,14 @@ class XmlParser {
             XmlParserData xmlParserData = new XmlParserData();
             if (DataUtils.isContainsUnionType(type)) {
                 String xmlStr = DataUtils.generateStringFromXmlReader(reader);
-                BXml xmlValue = XmlUtils.parse(xmlStr);
+                BXml xmlValue;
+                try {
+                    xmlValue = XmlUtils.parse(xmlStr);
+                } catch (BError e) {
+                    String message = e.getMessage();
+                    return DiagnosticLog.createXmlError(
+                            message.startsWith(PARSE_ERROR) ? message : PARSE_ERROR_PREFIX + message, e);
+                }
                 return XmlTraversal.traverse(xmlValue, options, type);
             }
 
@@ -131,7 +138,7 @@ class XmlParser {
             XmlParser xmlParser = new XmlParser(reader);
             return xmlParser.parse(type, xmlParserData);
         } catch (BError e) {
-            return e;
+            return DiagnosticLog.toXmlError(e);
         } catch (Throwable e) {
             return DiagnosticLog.error(DiagnosticErrorCode.XML_PARSE_ERROR, e.getMessage());
         }
