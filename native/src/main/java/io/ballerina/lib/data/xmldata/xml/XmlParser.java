@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import javax.xml.XMLConstants;
 import javax.xml.namespace.QName;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
@@ -301,8 +302,11 @@ class XmlParser {
             QualifiedName contentQName = QualifiedNameFactory.createQualifiedName("", textFieldName, "",
                     xmlParserData.useSemanticEquality);
             if (!xmlParserData.fieldHierarchy.peek().contains(contentQName)) {
+                Type restType = xmlParserData.restTypes.peek();
                 if (xmlParserData.visitedFieldHierarchy.peek().contains(contentQName)) {
                     currentField = xmlParserData.visitedFieldHierarchy.peek().get(contentQName);
+                } else if (restType != null && addContentToRestField(text, restType, xmlParserData)) {
+                    return;
                 } else if (!xmlParserData.allowDataProjection) {
                     throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, textFieldName,
                             xmlParserData.rootRecord);
@@ -556,10 +560,20 @@ class XmlParser {
             }
 
             String elemName = elemQName.getLocalPart();
-            if (xmlParserData.restTypes.peek() != null) {
+            Type restType = xmlParserData.restTypes.peek();
+            if (restType != null) {
                 if (fieldMap.contains(elemName)) {
                     throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, elemName,
                             xmlParserData.rootRecord);
+                }
+                if (DataUtils.isSimpleValueType(restType) && hasDataAttributes(xmlStreamReader)) {
+                    // An element with attributes cannot be a value of a simple rest type.
+                    if (!xmlParserData.allowDataProjection) {
+                        throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, elemName,
+                                restType);
+                    }
+                    skipElement();
+                    return;
                 }
                 xmlParserData.currentNode = handleRestField(elemQName, xmlParserData);
             } else if (!xmlParserData.allowDataProjection) {
@@ -604,6 +618,32 @@ class XmlParser {
             throw DiagnosticLog.error(DiagnosticErrorCode.UNSUPPORTED_TYPE);
         }
         initializeNextValueBasedOnExpectedType(fieldName, fieldType, temp, currentNode, xmlParserData);
+    }
+
+    // xsi attributes such as xsi:nil describe the element rather than carry data.
+    private static boolean hasDataAttributes(XMLStreamReader xmlStreamReader) {
+        for (int i = 0; i < xmlStreamReader.getAttributeCount(); i++) {
+            if (!XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI.equals(xmlStreamReader.getAttributeNamespace(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isChildOfCurrentRestElement(XmlParserData xmlParserData) {
+        return !xmlParserData.restFieldsPoints.isEmpty() && xmlParserData.restFieldsPoints.peek() != null
+                && xmlParserData.parentDepths.peek() == this.xmlStreamReader.getDepth() - 1;
+    }
+
+    private void skipToEndOfParent() {
+        int parentDepth = this.xmlStreamReader.getDepth() - 1;
+        try {
+            while (this.xmlStreamReader.next() != END_ELEMENT || this.xmlStreamReader.getDepth() != parentDepth) {
+                // Content of an element that cannot be converted to the rest type is not converted.
+            }
+        } catch (XMLStreamException e) {
+            handleXMLStreamException(e);
+        }
     }
 
     private void skipElement() {
@@ -886,7 +926,11 @@ class XmlParser {
             boolean isRestExit = false;
             while (!xmlParserData.restFieldsPoints.isEmpty()) {
                 switch (next) {
-                    case START_ELEMENT -> currentFieldName = readElementRest(xmlStreamReader, xmlParserData);
+                    case START_ELEMENT -> {
+                        currentFieldName = readElementRest(xmlStreamReader, xmlParserData);
+                        // A skipped element leaves the reader on its parent's end tag, which is handled next.
+                        readNext = xmlStreamReader.getEventType() == END_ELEMENT;
+                    }
                     case END_ELEMENT -> isRestExit = endElementRest(xmlStreamReader, xmlParserData);
                     case CDATA -> readTextRest(xmlStreamReader, currentFieldName, true, xmlParserData);
                     case CHARACTERS -> {
@@ -938,6 +982,22 @@ class XmlParser {
         QualifiedName lastElement = getLastElementInSiblings(xmlParserData.siblings.getMembers());
         Type restType = TypeUtils.getReferredType(xmlParserData.restTypes.peek());
 
+        if (!xmlParserData.siblings.isEmpty() && lastElement != null
+                && !xmlParserData.siblings.getOrDefault(lastElement, true) && DataUtils.isSimpleValueType(restType)
+                && isChildOfCurrentRestElement(xmlParserData)) {
+            // An element with child elements cannot be a value of a simple rest type.
+            if (!xmlParserData.allowDataProjection) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, lastElement.getLocalPart(),
+                        restType);
+            }
+            BString parentFieldName = StringUtils.fromString(lastElement.getLocalPart());
+            if (!(xmlParserData.currentNode.get(parentFieldName) instanceof BArray bArray) || bArray.getLength() == 0) {
+                xmlParserData.currentNode.remove(parentFieldName);
+            }
+            skipToEndOfParent();
+            return parentFieldName;
+        }
+
         // The start tag of the rest element itself is never a child of an open sibling in the enclosing record.
         if (this.xmlStreamReader.getDepth() > xmlParserData.parentDepths.peek()
                 && !xmlParserData.siblings.isEmpty() && lastElement != null
@@ -971,7 +1031,9 @@ class XmlParser {
 
         if (!xmlParserData.siblings.contains(elemQName)) {
             xmlParserData.siblings.put(elemQName, false);
-            if (restType.getTag() == TypeTags.ARRAY_TAG) {
+            if (DataUtils.isSimpleType(restType) && restType.isNilable()) {
+                xmlParserData.currentNode.put(currentFieldName, null);
+            } else if (restType.getTag() == TypeTags.ARRAY_TAG) {
                 BArray tempArray = DataUtils.createArrayValue(restType);
                 updateNextArrayMemberForRestType(tempArray, ((ArrayType) restType).getElementType(),
                         useSemanticEquality);
@@ -1222,11 +1284,16 @@ class XmlParser {
                     xmlParserData.attributePrefix + attributeQName.getLocalPart(), attributeQName.getPrefix(),
                     ATTRIBUTE, xmlParserData.useSemanticEquality);
             Field field = xmlParserData.attributeHierarchy.peek().remove(attQName);
+            if (field == null && xmlParserData.restTypes.peek() != null
+                    && XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI.equals(attributeQName.getNamespaceURI())) {
+                continue;
+            }
             if (field == null) {
                 // Here attQName state is set to NOT_DEFINED since it accessed from field hierarchy.
                 attQName.setAttributeState(NOT_DEFINED);
                 Optional<Field> f = getFieldFromFieldHierarchy(attQName, xmlParserData);
                 if (f.isEmpty()) {
+                    addAttributeToRestField(attQName, xmlStreamReader.getAttributeValue(i), xmlParserData);
                     continue;
                 }
                 field = f.get();
@@ -1254,11 +1321,51 @@ class XmlParser {
             return Optional.of(field);
         }
 
-        if (xmlParserData.allowDataProjection) {
+        if (xmlParserData.allowDataProjection || xmlParserData.restTypes.peek() != null) {
             return Optional.empty();
         }
         throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, attQName.getLocalPart(),
                 xmlParserData.rootRecord);
+    }
+
+    private boolean addContentToRestField(String text, Type restType, XmlParserData xmlParserData) {
+        BString textFieldName = StringUtils.fromString(xmlParserData.textFieldName);
+        if (xmlParserData.currentNode.containsKey(textFieldName)) {
+            return true;
+        }
+        try {
+            xmlParserData.currentNode.put(textFieldName,
+                    convertToRestValue(StringUtils.fromString(text), TypeUtils.getReferredType(restType)));
+            return true;
+        } catch (BError e) {
+            return false;
+        }
+    }
+
+    private Object convertToRestValue(BString value, Type restType) {
+        Object converted = convertStringToRestExpType(value, restType);
+        if (restType.getTag() != TypeTags.ARRAY_TAG) {
+            return converted;
+        }
+        BArray array = DataUtils.createArrayValue(restType);
+        array.append(converted);
+        return array;
+    }
+
+    private void addAttributeToRestField(QualifiedName attQName, String value, XmlParserData xmlParserData) {
+        Type restType = xmlParserData.restTypes.peek();
+        if (restType == null || XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI.equals(attQName.getNamespaceURI())) {
+            return;
+        }
+        try {
+            xmlParserData.currentNode.put(StringUtils.fromString(attQName.getLocalPart()),
+                    convertToRestValue(StringUtils.fromString(value), TypeUtils.getReferredType(restType)));
+        } catch (BError e) {
+            if (!xmlParserData.allowDataProjection) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, attQName.getLocalPart(),
+                        xmlParserData.rootRecord);
+            }
+        }
     }
 
     private void handleAttributesRest(XMLStreamReader xmlStreamReader, Type restType, BMap<BString, Object> mapNode,
@@ -1283,6 +1390,9 @@ class XmlParser {
         String fieldName = elementQName.getLocalPart(); // Since local part equals to field name.
         switch (restType.getTag()) {
             case TypeTags.RECORD_TYPE_TAG -> {
+                if (xmlParserData.currentNode.get(StringUtils.fromString(fieldName)) != null) {
+                    throw DiagnosticLog.error(DiagnosticErrorCode.FOUND_ARRAY_FOR_NON_ARRAY_TYPE, restType, fieldName);
+                }
                 RecordType recordType = (RecordType) restType;
                 updateStacksWhenRecordAsRestType(elementQName, xmlParserData);
                 xmlParserData.currentNode = updateNextValue(recordType, fieldName, restType, xmlParserData);

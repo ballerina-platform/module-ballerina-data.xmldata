@@ -58,6 +58,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import javax.xml.XMLConstants;
 import javax.xml.namespace.QName;
 
 import static io.ballerina.lib.data.xmldata.utils.Constants.ENABLE_CONSTRAINT_VALIDATION;
@@ -650,6 +651,13 @@ class XmlTraversal {
         @SuppressWarnings("unchecked")
         private void convertToRestType(BXmlItem xmlItem, Type restType, XmlAnalyzerData analyzerData) {
             String elemName = xmlItem.getQName().getLocalPart();
+            if (DataUtils.isSimpleValueType(restType) && (hasDataAttributes(xmlItem) || hasChildElements(xmlItem))) {
+                // An element with attributes or child elements cannot be a value of a simple rest type.
+                if (analyzerData.allowDataProjection) {
+                    return;
+                }
+                throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, elemName, restType);
+            }
             analyzerData.currentField = TypeCreator.createField(restType, elemName, SymbolFlags.PUBLIC);
             BMap<BString, Object> mapValue = analyzerData.currentNode;
             checkRestTypeAndConvert(xmlItem, elemName, restType, restType, mapValue, analyzerData);
@@ -657,9 +665,17 @@ class XmlTraversal {
 
         private void checkRestTypeAndConvert(BXmlItem xmlItem, String elemName, Type restType, Type elementType,
                                              BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
+            restType = TypeUtils.getReferredType(restType);
+            elementType = TypeUtils.getReferredType(elementType);
             switch (elementType.getTag()) {
-                case TypeTags.RECORD_TYPE_TAG ->
+                case TypeTags.RECORD_TYPE_TAG -> {
+                    if (restType.getTag() != TypeTags.ARRAY_TAG
+                            && mapValue.get(StringUtils.fromString(elemName)) != null) {
+                        throw DiagnosticLog.error(DiagnosticErrorCode.FOUND_ARRAY_FOR_NON_ARRAY_TYPE, restType,
+                                elemName);
+                    }
                     convertToRecordType(xmlItem, restType, elemName, (RecordType) elementType, mapValue, analyzerData);
+                }
                 case TypeTags.ARRAY_TAG -> {
                     HashMap<String, Integer> indexes = analyzerData.arrayIndexes.peek();
                     if (!indexes.containsKey(elemName)) {
@@ -674,6 +690,18 @@ class XmlTraversal {
                 }
                 case TypeTags.UNION_TAG -> checkRestTypeAndConvertForUnionTypes(xmlItem, elemName, restType,
                         elementType, mapValue, analyzerData);
+                case TypeTags.NULL_TAG -> {
+                    if (!isEmptyElement(xmlItem)) {
+                        throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, elemName,
+                                elementType);
+                    }
+                    BString bElemName = StringUtils.fromString(elemName);
+                    if (restType.getTag() == TypeTags.ARRAY_TAG && mapValue.get(bElemName) instanceof BArray array) {
+                        array.add(analyzerData.arrayIndexes.peek().get(elemName), (Object) null);
+                    } else {
+                        mapValue.put(bElemName, null);
+                    }
+                }
                 default -> {
                     BString bElementName = StringUtils.fromString(elemName);
                     if (mapValue.containsKey(bElementName) && mapValue.get(bElementName) != null) {
@@ -829,6 +857,38 @@ class XmlTraversal {
             analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
         }
 
+        // Namespace declarations and xsi attributes such as xsi:nil describe the element rather than carry data.
+        private boolean hasDataAttributes(BXmlItem xmlItem) {
+            for (BString key : xmlItem.getAttributesMap().getKeys()) {
+                if (!key.getValue().startsWith(BXmlItem.XMLNS_NS_URI_PREFIX) && !isSchemaInstanceAttribute(key)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean isSchemaInstanceAttribute(BString key) {
+            return key.getValue().startsWith("{" + XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI + "}");
+        }
+
+        private boolean hasChildElements(BXmlItem xmlItem) {
+            for (BXml child : xmlItem.getChildrenSeq().getChildrenList()) {
+                if (child.getNodeType() == XmlNodeType.ELEMENT) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean isEmptyElement(BXmlItem xmlItem) {
+            for (BXml child : xmlItem.getChildrenSeq().getChildrenList()) {
+                if (!isCommentOrPi(child) && !child.toString().trim().isEmpty()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         private boolean isElementHasAttributes(BXmlItem xmlItem) {
             return !xmlItem.getAttributesMap().isEmpty();
         }
@@ -980,7 +1040,10 @@ class XmlTraversal {
                 }
 
                 if (field == null) {
-                    if (analyzerData.allowDataProjection) {
+                    Type restType = analyzerData.restTypes.peek();
+                    if ((restType != null && isSchemaInstanceAttribute(key))
+                            || addToRestField(currentNode, attribute.getLocalPart(), attributeMap.get(key), restType)
+                            || analyzerData.allowDataProjection) {
                         continue;
                     }
                     throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, attribute.getLocalPart(),
@@ -1004,6 +1067,26 @@ class XmlTraversal {
                 } catch (Exception e) {
                     // Ignore: Expected type will mismatch when element and attribute having same name.
                 }
+            }
+        }
+
+        private boolean addToRestField(BMap<BString, Object> currentNode, String name, BString value,
+                                       Type restType) {
+            if (restType == null) {
+                return false;
+            }
+            try {
+                Object converted = DataUtils.convertStringToExpType(value, restType);
+                Type referredRestType = TypeUtils.getReferredType(restType);
+                if (referredRestType.getTag() == TypeTags.ARRAY_TAG) {
+                    BArray array = DataUtils.createArrayValue(referredRestType);
+                    array.append(converted);
+                    converted = array;
+                }
+                currentNode.put(StringUtils.fromString(name), converted);
+                return true;
+            } catch (Exception e) {
+                return false;
             }
         }
 
