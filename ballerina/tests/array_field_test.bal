@@ -16,6 +16,40 @@
 
 import ballerina/test;
 
+type TeamMember record {|
+    string name;
+|};
+
+type OptionalFixedTeam record {|
+    string title;
+    TeamMember[2] members?;
+|};
+
+type RequiredFixedTeam record {|
+    string title;
+    TeamMember[2] members;
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testAbsentOptionalFixedLengthArrayField() {
+    OptionalFixedTeam|error a = parseAsType(xml `<team><title>A</title></team>`);
+    test:assertEquals(a, {title: "A"});
+
+    OptionalFixedTeam|error b = parseString("<team><title>A</title></team>");
+    test:assertEquals(b, {title: "A"});
+}
+
+@test:Config {groups: ["arrayFields"]}
+function testAbsentRequiredFixedLengthArrayField() {
+    RequiredFixedTeam|error a = parseAsType(xml `<team><title>A</title></team>`);
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), "required field 'members' not present in XML");
+
+    RequiredFixedTeam|error b = parseString("<team><title>A</title></team>");
+    test:assertTrue(b is Error);
+    test:assertEquals((<error>b).message(), "required field 'members' not present in XML");
+}
+
 type OrderItem record {|
     string id;
 |};
