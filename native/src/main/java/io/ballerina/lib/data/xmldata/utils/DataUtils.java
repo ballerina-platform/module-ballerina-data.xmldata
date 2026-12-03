@@ -1378,6 +1378,30 @@ public class DataUtils {
                 || secondQName.getNamespaceURI().equals(Constants.NS_ANNOT_NOT_DEFINED));
     }
 
+    // True when every value of the type is a single simple value, so an element with attributes or children cannot
+    // be one. Unlike isSimpleType, a union or array qualifies only if all its member types do.
+    public static boolean isSimpleValueType(Type type) {
+        return isSimpleValueType(type, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    private static boolean isSimpleValueType(Type type, Set<Type> visitedTypes) {
+        Type referredType = TypeUtils.getReferredType(type);
+        if (!visitedTypes.add(referredType)) {
+            return true;
+        }
+        return switch (referredType.getTag()) {
+            case TypeTags.UNION_TAG -> ((UnionType) referredType).getMemberTypes().stream()
+                    .allMatch(memberType -> isSimpleValueType(memberType, visitedTypes));
+            case TypeTags.ARRAY_TAG -> isSimpleValueType(((ArrayType) referredType).getElementType(), visitedTypes);
+            default -> {
+                int tag = referredType.getTag();
+                yield tag == TypeTags.NULL_TAG || tag == TypeTags.BOOLEAN_TAG || tag == TypeTags.FLOAT_TAG
+                        || tag == TypeTags.DECIMAL_TAG || tag == TypeTags.FINITE_TYPE_TAG
+                        || TypeTags.isIntegerTypeTag(tag) || TypeTags.isStringTypeTag(tag);
+            }
+        };
+    }
+
     public static boolean isSimpleType(Type type) {
         return switch (type.getTag()) {
             case TypeTags.JSON_TAG, TypeTags.ANYDATA_TAG, TypeTags.MAP_TAG, TypeTags.OBJECT_TYPE_TAG,
