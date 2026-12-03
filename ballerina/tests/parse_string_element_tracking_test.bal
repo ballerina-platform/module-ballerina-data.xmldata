@@ -16,6 +16,97 @@
 
 import ballerina/test;
 
+type SelfNamedItem record {|
+    string item?;
+    string name;
+|};
+
+type SelfNamedItems record {|
+    SelfNamedItem...;
+|};
+
+type SelfNamedItemHolder record {|
+    SelfNamedItem item;
+|};
+
+@test:Config {groups: ["elementTracking"]}
+function testChildWithSameNameAsEnclosingRecordElement() {
+    string input = "<r><item><item>text</item><name>x</name></item></r>";
+    map<anydata> expected = {item: {item: "text", name: "x"}};
+
+    SelfNamedItems|error a = parseString(input);
+    test:assertEquals(a, expected);
+
+    SelfNamedItemHolder|error b = parseString(input);
+    test:assertEquals(b, expected);
+
+}
+
+type UserWithNestedRecord record {
+    int id;
+    int age;
+    record {
+        int id;
+        int age;
+    } nestedXml;
+};
+
+@test:Config {groups: ["elementTracking"]}
+function testSameFieldNamesInOuterAndNestedRecords() {
+    string input = string `<User>
+            <id>1</id>
+            <age>23</age>
+            <nestedXml>
+                <id>2</id>
+                <age>24</age>
+            </nestedXml>
+        </User>`;
+    UserWithNestedRecord|error a = parseString(input);
+    test:assertEquals(a, {id: 1, age: 23, nestedXml: {id: 2, age: 24}});
+
+    string reordered = "<User><nestedXml><id>2</id><age>24</age></nestedXml><id>1</id><age>23</age></User>";
+    UserWithNestedRecord|error b = parseString(reordered);
+    test:assertEquals(b, {id: 1, age: 23, nestedXml: {id: 2, age: 24}});
+}
+
+type ProjectedName record {|
+    string name?;
+|};
+
+@test:Config {groups: ["elementTracking"]}
+function testChildrenOfUnmappedElementWithProjection() {
+    ProjectedName|error a = parseString("<r><ignored><name>bad</name></ignored></r>", {allowDataProjection: true});
+    test:assertEquals(a, {});
+
+    ProjectedName|error b = parseAsType(xml `<r><ignored><name>bad</name></ignored></r>`, {allowDataProjection: true});
+    test:assertEquals(b, {});
+
+    ProjectedName|error c = parseString("<r><ignored><name>bad</name></ignored><name>good</name></r>",
+            {allowDataProjection: true});
+    test:assertEquals(c, {name: "good"});
+
+    ProjectedName|error d = parseString("<r><ignored><x><name>bad</name></x></ignored><name>good</name></r>",
+            {allowDataProjection: true});
+    test:assertEquals(d, {name: "good"});
+}
+
+type ClosedSingleField record {|
+    string a;
+|};
+
+type OpenWithRecordField record {
+    ClosedSingleField i;
+};
+
+@test:Config {groups: ["elementTracking"]}
+function testRestElementAfterNestedRecordField() {
+    OpenWithRecordField|error a = parseString("<r><i><a>1</a></i><z>9</z></r>");
+    test:assertEquals(a, {i: {a: "1"}, "z": 9});
+
+    OpenWithRecordField|error b = parseAsType(xml `<r><i><a>1</a></i><z>9</z></r>`);
+    test:assertEquals(b, {i: {a: "1"}, "z": 9});
+}
+
 type RecursiveNode record {
     RecursiveNode a?;
 };
@@ -30,4 +121,93 @@ function testRecursiveRecordTarget() {
 
     RecursiveNode|error c = parseAsType(xml `<a><a></a></a>`);
     test:assertEquals(c, {a: {}});
+}
+
+type NestedArrayHolder record {
+    string name;
+    int age;
+    record {
+        string[] name;
+        int[] id;
+    } user;
+};
+
+@test:Config {groups: ["elementTracking"]}
+function testArraysInNestedRecordWithSameNamesAsOuterFields() {
+    string input = "<A><name>John</name><age>23</age><user><id>1</id><name>John</name><id>1</id>" +
+            "<name>John</name></user></A>";
+    NestedArrayHolder|error a = parseString(input);
+    test:assertEquals(a, {name: "John", age: 23, user: {name: ["John", "John"], id: [1, 1]}});
+}
+
+type ArraysWithRest record {
+    string[] name;
+    int[] id;
+};
+
+@test:Config {groups: ["elementTracking"]}
+function testRestElementWithChildrenNamedAsOuterArrayFields() returns error? {
+    string input = "<A><id>1</id><name>John</name><id>1</id><name>John</name>" +
+            "<user><id>1</id><name>John</name><id>2</id><name>John2</name></user></A>";
+    ArraysWithRest|error a = parseString(input);
+    ArraysWithRest|error b = parseAsType(check xml:fromString(input));
+    test:assertEquals(a, {name: ["John", "John"], id: [1, 1], "user": {id: [1, 2], name: ["John", "John2"]}});
+    test:assertEquals(a, check b);
+}
+
+type RecordRestMember record {|
+    int b;
+|};
+
+type FieldsAfterRecordRest record {|
+    int a?;
+    int c?;
+    RecordRestMember...;
+|};
+
+type FieldsAfterRecordArrayRest record {|
+    int a?;
+    int c?;
+    RecordRestMember[]...;
+|};
+
+@test:Config {groups: ["elementTracking"]}
+function testDeclaredFieldsAfterRecordRestElement() {
+    FieldsAfterRecordRest|error a = parseString("<R><x><b>1</b></x><a>1</a><c>2</c></R>");
+    test:assertEquals(a, {a: 1, c: 2, "x": {b: 1}});
+
+    FieldsAfterRecordRest|error b = parseString("<R><x><b>1</b></x><y><b>2</b></y><a>1</a><c>2</c></R>");
+    test:assertEquals(b, {a: 1, c: 2, "x": {b: 1}, "y": {b: 2}});
+
+    FieldsAfterRecordRest|error c = parseString("<R><x><b>1</b></x><a>1</a><y><b>2</b></y><c>2</c></R>");
+    test:assertEquals(c, {a: 1, c: 2, "x": {b: 1}, "y": {b: 2}});
+
+    FieldsAfterRecordArrayRest|error d = parseString("<R><x><b>1</b></x><x><b>2</b></x><a>1</a><c>2</c></R>");
+    test:assertEquals(d, {a: 1, c: 2, "x": [{b: 1}, {b: 2}]});
+}
+
+type NestedRecordWithRecordRest record {|
+    record {|
+        RecordRestMember...;
+    |} n;
+    int d;
+|};
+
+@test:Config {groups: ["elementTracking"]}
+function testNestedRecordWithRecordRestField() {
+    NestedRecordWithRecordRest|error a = parseString("<r><n><x><b>1</b></x></n><d>1</d></r>");
+    test:assertEquals(a, {n: {"x": {b: 1}}, d: 1});
+}
+
+type OpenWithStringField record {
+    string a;
+};
+
+@test:Config {groups: ["elementTracking"]}
+function testDeclaredFieldAfterRestElementWithChildren() {
+    OpenWithStringField|error a = parseString("<R><z><q>5</q></z><a>1</a></R>");
+    test:assertEquals(a, {"z": {"q": 5}, a: "1"});
+
+    OpenWithStringField|error b = parseString("<R><z><z>5</z></z><a>1</a></R>");
+    test:assertEquals(b, {"z": {"z": 5}, a: "1"});
 }

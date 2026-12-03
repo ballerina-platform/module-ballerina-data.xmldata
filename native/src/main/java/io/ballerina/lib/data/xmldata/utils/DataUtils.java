@@ -1793,6 +1793,7 @@ public class DataUtils {
     public static class XmlParserData extends XmlAnalyzerMetaData {
         public final Stack<QualifiedName> restFieldsPoints = new Stack<>();
         public final Stack<QualifiedNameMap<Boolean>> parents = new Stack<>();
+        public final Stack<Integer> parentDepths = new Stack<>();
         public QualifiedNameMap<Boolean> siblings = new QualifiedNameMap<>(new LinkedHashMap<>());
     }
 
