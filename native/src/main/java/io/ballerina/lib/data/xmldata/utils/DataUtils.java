@@ -433,17 +433,12 @@ public class DataUtils {
     public static void validateRequiredFields(XmlAnalyzerData analyzerData, BMap<BString, Object> currentMapValue) {
         Map<QualifiedName, Field> fields = analyzerData.fieldHierarchy.peek().getMembers();
         for (QualifiedName key : fields.keySet()) {
-            // Validate required array size
             Field field = fields.get(key);
             String fieldName = field.getFieldName();
             Type fieldType = TypeUtils.getReferredType(field.getFieldType());
-            if (fieldType.getTag() == TypeTags.ARRAY_TAG) {
-                ArrayType arrayType = (ArrayType) fieldType;
-                if (arrayType.getSize() != -1
-                        && arrayType.getSize() != ((BArray) currentMapValue.get(
-                        StringUtils.fromString(fieldName))).getLength()) {
-                    throw DiagnosticLog.error(DiagnosticErrorCode.ARRAY_SIZE_MISMATCH);
-                }
+            if (fieldType.getTag() == TypeTags.ARRAY_TAG
+                    && (((ArrayType) fieldType).getState() == ArrayType.ArrayState.OPEN
+                    || currentMapValue.get(StringUtils.fromString(fieldName)) != null)) {
                 continue;
             }
 
