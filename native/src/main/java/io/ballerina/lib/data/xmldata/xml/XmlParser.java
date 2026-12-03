@@ -573,6 +573,7 @@ class XmlParser {
                         xmlParserData.rootRecord);
             } else {
                 skipElement();
+                validateModelGroupStack(xmlParserData, elemQName, false);
             }
             return;
         }
@@ -652,6 +653,8 @@ class XmlParser {
             throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, elemQName.getLocalPart(),
                     xmlParserData.rootRecord);
         }
+        skipElement();
+        validateModelGroupStack(xmlParserData, elemQName, false);
     }
 
     private void updateNextRecordForXsd(XmlParserData xmlParserData,

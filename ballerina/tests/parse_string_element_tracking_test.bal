@@ -211,3 +211,10 @@ function testDeclaredFieldAfterRestElementWithChildren() {
     OpenWithStringField|error b = parseString("<R><z><z>5</z></z><a>1</a></R>");
     test:assertEquals(b, {"z": {"z": 5}, a: "1"});
 }
+
+@test:Config {groups: ["elementTracking"]}
+function testChildrenOfUnmappedElementInXsdSequence() {
+    XSDSequenceRecord|error a = parseString(
+            "<Root><ignored><age>1</age></ignored><age>13</age><salary>11.1</salary></Root>");
+    test:assertEquals(a, {seq_XSDSequenceRecord: {age: 13, salary: 11.1}});
+}
