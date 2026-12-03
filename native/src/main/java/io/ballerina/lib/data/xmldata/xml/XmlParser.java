@@ -19,6 +19,7 @@
 package io.ballerina.lib.data.xmldata.xml;
 
 import io.ballerina.lib.data.xmldata.FromString;
+import io.ballerina.lib.data.xmldata.io.XmlInputReader;
 import io.ballerina.lib.data.xmldata.utils.Constants;
 import io.ballerina.lib.data.xmldata.utils.DataUtils;
 import io.ballerina.lib.data.xmldata.utils.DiagnosticErrorCode;
@@ -48,6 +49,7 @@ import io.ballerina.runtime.api.values.BTypedesc;
 import io.ballerina.runtime.api.values.BXml;
 
 import java.io.Reader;
+import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -75,7 +77,9 @@ import static javax.xml.stream.XMLStreamConstants.COMMENT;
 import static javax.xml.stream.XMLStreamConstants.DTD;
 import static javax.xml.stream.XMLStreamConstants.END_DOCUMENT;
 import static javax.xml.stream.XMLStreamConstants.END_ELEMENT;
+import static javax.xml.stream.XMLStreamConstants.ENTITY_REFERENCE;
 import static javax.xml.stream.XMLStreamConstants.PROCESSING_INSTRUCTION;
+import static javax.xml.stream.XMLStreamConstants.SPACE;
 import static javax.xml.stream.XMLStreamConstants.START_ELEMENT;
 import static io.ballerina.lib.data.xmldata.utils.DataUtils.XmlParserData;
 import static io.ballerina.lib.data.xmldata.utils.QualifiedName.AttributeState.ATTRIBUTE;
@@ -104,12 +108,15 @@ class XmlParser {
     private long restArrayLengthBeforeElement;
     private boolean isSimpleRestElementOpen;
     private BString pendingRepeatedRestField;
+    static final long MAX_EXPANDED_CHARACTERS = 10_000_000L;
+    static final long EXPANSION_FACTOR = 10L;
     public static final String PARSE_ERROR = DiagnosticLog.PARSE_ERROR;
     public static final String PARSE_ERROR_PREFIX = DiagnosticLog.PARSE_ERROR_PREFIX;
 
-    XmlParser(Reader stringReader) {
+    XmlParser(XmlInputReader input) {
         try {
-            xmlStreamReader = new DepthTrackingStreamReader(xmlInputFactory.createXMLStreamReader(stringReader));
+            xmlStreamReader = new DepthTrackingStreamReader(
+                    new ExpansionLimitingStreamReader(xmlInputFactory.createXMLStreamReader(input), input));
         } catch (XMLStreamException e) {
             handleXMLStreamException(e);
         }
@@ -127,8 +134,12 @@ class XmlParser {
     public static Object parse(Reader reader, BMap<BString, Object> options, Type type) {
         try {
             XmlParserData xmlParserData = new XmlParserData();
+            XmlInputReader input = new XmlInputReader(reader);
             if (DataUtils.isContainsUnionType(type)) {
-                String xmlStr = DataUtils.generateStringFromXmlReader(reader);
+                String xmlStr = DataUtils.generateStringFromXmlReader(input);
+                if (xmlStr.contains("<!DOCTYPE")) {
+                    checkExpansionLimit(xmlStr);
+                }
                 BXml xmlValue;
                 try {
                     xmlValue = XmlUtils.parse(xmlStr);
@@ -139,13 +150,45 @@ class XmlParser {
             }
 
             updateOptions(options, xmlParserData);
-            XmlParser xmlParser = new XmlParser(reader);
+            XmlParser xmlParser = new XmlParser(input);
             return xmlParser.parse(type, xmlParserData);
         } catch (BError e) {
             return DiagnosticLog.toXmlError(e);
         } catch (Throwable e) {
             return DiagnosticLog.error(DiagnosticErrorCode.XML_PARSE_ERROR, e.getMessage());
         }
+    }
+
+    // The runtime builds the xml value of a union target without a limit, so the document is read once to check it.
+    private static void checkExpansionLimit(String xmlStr) {
+        XmlParser xmlParser = new XmlParser(new XmlInputReader(new StringReader(xmlStr)));
+        XMLStreamReader reader = xmlParser.xmlStreamReader;
+        try {
+            while (reader.hasNext()) {
+                int event = reader.next();
+                if (event == START_ELEMENT) {
+                    for (int i = 0; i < reader.getAttributeCount(); i++) {
+                        reader.getAttributeValue(i);
+                    }
+                } else if (event == CHARACTERS || event == CDATA || event == SPACE) {
+                    reader.getText();
+                }
+            }
+        } catch (XMLStreamException e) {
+            xmlParser.handleXMLStreamException(e);
+        } finally {
+            try {
+                reader.close();
+            } catch (XMLStreamException e) {
+                // The document was already read; a failure to release the reader does not change the result.
+            }
+        }
+    }
+
+    // Only internal entities are replaced; a reference left in the document cannot be converted.
+    private BError unresolvedEntityError() {
+        return DiagnosticLog.createXmlError(PARSE_ERROR_PREFIX + "unresolved entity reference '"
+                + xmlStreamReader.getLocalName() + "'");
     }
 
     private static void updateOptions(BMap<BString, Object> options, XmlParserData xmlParserData) {
@@ -225,7 +268,8 @@ class XmlParser {
                 return true;
             }
             case END_DOCUMENT -> buildDocument(xmlParserData);
-            case PROCESSING_INSTRUCTION, COMMENT, DTD -> { } // Ignore
+            case PROCESSING_INSTRUCTION, COMMENT, DTD, SPACE -> { } // Ignore
+            case ENTITY_REFERENCE -> throw unresolvedEntityError();
             default -> {
                 assert false;
             }
@@ -267,7 +311,7 @@ class XmlParser {
                                   XmlParserData xmlParserData) throws XMLStreamException {
         if (xmlStreamReader.hasNext()) {
             int next = xmlStreamReader.next();
-            if (next == COMMENT || next == PROCESSING_INSTRUCTION) {
+            if (next == COMMENT || next == PROCESSING_INSTRUCTION || next == DTD || next == SPACE) {
                 parseRootElement(xmlStreamReader, xmlParserData);
                 return;
             } else if (next != START_ELEMENT) {
@@ -1001,6 +1045,7 @@ class XmlParser {
                         readTextRest(xmlStreamReader, currentFieldName, false, xmlParserData);
                         readNext = true;
                     }
+                    case ENTITY_REFERENCE -> throw unresolvedEntityError();
                 }
 
                 if (isRestExit) {
@@ -1612,6 +1657,65 @@ class XmlParser {
 
         int getDepth() {
             return depth;
+        }
+    }
+
+    /**
+     * Limits how many characters entity references and attribute defaults add to the document: at most 10 million or
+     * ten times the input, whichever is larger. Without expansion, the text and attribute values read cannot be longer
+     * than the input, so only the excess is counted.
+     *
+     * @since 1.7.2
+     */
+    static class ExpansionLimitingStreamReader extends StreamReaderDelegate {
+        private final XmlInputReader input;
+        private long charactersDelivered = 0;
+        private boolean limitExceeded = false;
+
+        ExpansionLimitingStreamReader(XMLStreamReader reader, XmlInputReader input) {
+            super(reader);
+            this.input = input;
+        }
+
+        // Callers may ignore the error thrown while reading a value, so it is raised again on the next event.
+        @Override
+        public int next() throws XMLStreamException {
+            if (limitExceeded) {
+                throw limitError();
+            }
+            return super.next();
+        }
+
+        @Override
+        public String getText() {
+            return count(super.getText());
+        }
+
+        @Override
+        public String getAttributeValue(int index) {
+            return count(super.getAttributeValue(index));
+        }
+
+        @Override
+        public String getAttributeValue(String namespaceUri, String localName) {
+            return count(super.getAttributeValue(namespaceUri, localName));
+        }
+
+        private String count(String value) {
+            if (value != null) {
+                charactersDelivered += value.length();
+                long charactersRead = input.getCharactersRead();
+                if (charactersDelivered - charactersRead
+                        > Math.max(MAX_EXPANDED_CHARACTERS, EXPANSION_FACTOR * charactersRead)) {
+                    limitExceeded = true;
+                    throw limitError();
+                }
+            }
+            return value;
+        }
+
+        private static BError limitError() {
+            return DiagnosticLog.createXmlError(PARSE_ERROR_PREFIX + "entity expansion limit exceeded");
         }
     }
 

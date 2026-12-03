@@ -44,6 +44,10 @@ public class DiagnosticLog {
         return createXmlError(msg);
     }
 
+    public static BError errorWithCause(DiagnosticErrorCode code, BError cause, Object... args) {
+        return createXmlError(formatMessage(code, args), cause);
+    }
+
     private static String formatMessage(DiagnosticErrorCode code, Object[] args) {
         String msgKey = MESSAGES.getString(ERROR_PREFIX + "." + code.messageKey());
         return MessageFormat.format(msgKey, args);
