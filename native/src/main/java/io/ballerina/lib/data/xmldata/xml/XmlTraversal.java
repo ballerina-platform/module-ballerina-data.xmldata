@@ -449,7 +449,7 @@ class XmlTraversal {
                 return;
             }
 
-            if (temp == null) {
+            if (temp == null || !analyzerData.arrayIndexes.peek().containsKey(fieldName)) {
                 analyzerData.arrayIndexes.peek().put(fieldName, 0);
                 mapValue.put(bCurrentFieldName, DataUtils.createArrayValue(arrayType));
             } else {
@@ -1124,7 +1124,7 @@ class XmlTraversal {
 
             if (fieldType.getTag() == TypeTags.ARRAY_TAG) {
                 Type elementType = TypeUtils.getReferredType(((ArrayType) fieldType).getElementType());
-                if (temp == null) {
+                if (temp == null || !xmlAnalyzerData.arrayIndexes.peek().containsKey(fieldName)) {
                     xmlAnalyzerData.arrayIndexes.peek().put(fieldName, 0);
                     ((BMap<BString, Object>) currentNode).put(StringUtils.fromString(fieldName),
                             ValueCreator.createArrayValue((ArrayType) fieldType));

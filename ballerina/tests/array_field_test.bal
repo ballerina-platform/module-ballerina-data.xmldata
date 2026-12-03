@@ -1,0 +1,53 @@
+// Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied. See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import ballerina/test;
+
+type OrderItem record {|
+    string id;
+|};
+
+type OrderWithDefaultItems record {|
+    string number;
+    OrderItem[] item = [];
+|};
+
+type OrderWithDefaultCodes record {|
+    string number;
+    int[] code = [7];
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testArrayFieldWithDefaultValue() {
+    xml data = xml `<Order><number>A1</number><item><id>1</id></item><item><id>2</id></item></Order>`;
+    OrderWithDefaultItems|error a = parseAsType(data);
+    test:assertEquals(a, {number: "A1", item: [{id: "1"}, {id: "2"}]});
+
+    OrderWithDefaultItems|error b = parseString(data.toString());
+    test:assertEquals(b, {number: "A1", item: [{id: "1"}, {id: "2"}]});
+
+    OrderWithDefaultItems|error c = parseAsType(xml `<Order><number>A1</number></Order>`);
+    test:assertEquals(c, {number: "A1", item: []});
+
+    OrderWithDefaultCodes|error d = parseAsType(xml `<Order><number>A1</number><code>1</code><code>2</code></Order>`);
+    test:assertEquals(d, {number: "A1", code: [1, 2]});
+
+    OrderWithDefaultCodes|error e = parseString("<Order><number>A1</number><code>1</code><code>2</code></Order>");
+    test:assertEquals(e, {number: "A1", code: [1, 2]});
+
+    OrderWithDefaultCodes|error f = parseAsType(xml `<Order><number>A1</number></Order>`);
+    test:assertEquals(f, {number: "A1", code: [7]});
+}
