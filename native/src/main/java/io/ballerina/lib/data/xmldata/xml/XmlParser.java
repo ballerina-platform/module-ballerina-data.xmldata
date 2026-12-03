@@ -180,6 +180,7 @@ class XmlParser {
         xmlParserData.recordTypeStack.clear();
         xmlParserData.restFieldsPoints.clear();
         xmlParserData.arrayIndexes.clear();
+        xmlParserData.closedRestArrayLengths.clear();
     }
 
     public Object parse(XmlParserData xmlParserData) {
@@ -1034,27 +1035,44 @@ class XmlParser {
         }
 
         convertTextRestAndUpdateCurrentNodeForRestType(xmlParserData.currentNode,
-                currentFieldName, bText, restType, StringUtils.fromString(xmlParserData.textFieldName));
+                currentFieldName, bText, restType, xmlParserData);
     }
 
     @SuppressWarnings("unchecked")
     private void convertTextRestAndUpdateCurrentNodeForRestType(BMap<BString, Object> currentNode,
-                                                                BString currentFieldName,
-                                                                BString bText, Type restType, BString textFieldName) {
+                                                                BString currentFieldName, BString bText,
+                                                                Type restType, XmlParserData xmlParserData) {
         Object currentElement = currentNode.get(currentFieldName);
         Object result = convertStringToRestExpType(bText, restType);
 
         if (currentElement instanceof BArray bArray) {
             if (DataUtils.isSimpleType(restType)) {
-                bArray.append(result);
+                addToRestArray(bArray, result, xmlParserData);
             } else {
                 bArray.add(bArray.getLength() - 1, result);
             }
         } else if (currentElement instanceof BMap && !((BMap<BString, Object>) currentElement).isEmpty()) {
-            ((BMap<BString, Object>) currentElement).put(textFieldName, result);
+            ((BMap<BString, Object>) currentElement).put(
+                    StringUtils.fromString(xmlParserData.textFieldName), result);
         } else {
             currentNode.put(currentFieldName, result);
         }
+    }
+
+    private void addToRestArray(BArray bArray, Object value, XmlParserData xmlParserData) {
+        ArrayType arrayType = (ArrayType) TypeUtils.getReferredType(bArray.getType());
+        if (arrayType.getState() == ArrayType.ArrayState.OPEN) {
+            bArray.append(value);
+            return;
+        }
+        // A closed array is created with filler values, so its length does not count the elements read so far.
+        int index = xmlParserData.closedRestArrayLengths.getOrDefault(bArray, 0);
+        if (index >= arrayType.getSize()) {
+            DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(xmlParserData.allowDataProjection);
+            return;
+        }
+        bArray.add(index, value);
+        xmlParserData.closedRestArrayLengths.put(bArray, index + 1);
     }
 
     private QualifiedName getLastElementInSiblings(Map<QualifiedName, Boolean> siblings) {
