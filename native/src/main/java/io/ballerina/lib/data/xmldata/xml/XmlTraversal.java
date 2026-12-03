@@ -51,7 +51,9 @@ import io.ballerina.runtime.api.values.BXmlItem;
 import io.ballerina.runtime.api.values.BXmlSequence;
 import org.ballerinalang.langlib.xml.Concat;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -77,6 +79,8 @@ class XmlTraversal {
 
     private static final ThreadLocal<XmlTree> tlXmlTree = ThreadLocal.withInitial(XmlTree::new);
 
+    private static final int MAX_ELEMENT_DEPTH = 1000;
+
     public static Object traverse(BXml xml, BMap<BString, Object> options, BTypedesc typed) {
         Object convertedValue = traverse(xml, options, typed.getDescribingType());
 
@@ -90,6 +94,30 @@ class XmlTraversal {
     public static Object traverse(BXml xml, BMap<BString, Object> options, Type type) {
         XmlTree xmlTree = tlXmlTree.get();
         return xmlTree.traverseXml(xml, options, type);
+    }
+
+    // The traversal recurses per element, so nesting is limited as parseString limits it.
+    static void validateElementDepth(BXml xml) {
+        Deque<Map.Entry<BXml, Integer>> pending = new ArrayDeque<>();
+        pending.push(Map.entry(xml, 0));
+        while (!pending.isEmpty()) {
+            Map.Entry<BXml, Integer> entry = pending.pop();
+            BXml node = entry.getKey();
+            int depth = entry.getValue();
+            if (node.getNodeType() == XmlNodeType.ELEMENT) {
+                depth++;
+                if (depth > MAX_ELEMENT_DEPTH) {
+                    throw DiagnosticLog.createXmlError(XmlParser.PARSE_ERROR_PREFIX + "Maximum Element Depth limit ("
+                            + MAX_ELEMENT_DEPTH + ") Exceeded");
+                }
+                node = ((BXmlItem) node).getChildrenSeq();
+            }
+            if (node.getNodeType() == XmlNodeType.SEQUENCE) {
+                for (BXml child : ((BXmlSequence) node).getChildrenList()) {
+                    pending.push(Map.entry(child, depth));
+                }
+            }
+        }
     }
 
     static class XmlTree {

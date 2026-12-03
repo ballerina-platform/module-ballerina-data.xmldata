@@ -64,7 +64,7 @@ public class BallerinaByteBlockInputStream extends InputStream {
             return -1;
         }
         if (hasBytesInCurrentChunk()) {
-            return currentChunk[nextChunkIndex++];
+            return currentChunk[nextChunkIndex++] & 0xFF;
         }
         // Need to get a new block from the stream, before reading again.
         nextChunkIndex = 0;
@@ -73,6 +73,7 @@ public class BallerinaByteBlockInputStream extends InputStream {
                 return read();
             }
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             this.error = DiagnosticLog.error(DiagnosticErrorCode.CAN_NOT_READ_STREAM);
             return -1;
         }
@@ -102,6 +103,10 @@ public class BallerinaByteBlockInputStream extends InputStream {
                     done.set(true);
                     return !done.get();
                 }
+                if (result instanceof BError sourceError) {
+                    setSourceError(sourceError);
+                    return false;
+                }
                 if (result instanceof BMap<?, ?>) {
                     BMap<BString, Object> valueRecord = (BMap<BString, Object>) result;
                     final BString value = Arrays.stream(valueRecord.getKeys()).findFirst().get();
@@ -111,11 +116,17 @@ public class BallerinaByteBlockInputStream extends InputStream {
                     done.set(true);
                 }
             } catch (BError bError) {
-                done.set(true);
-                currentChunk = new byte[0];
+                setSourceError(bError);
             }
             return !done.get();
         });
+    }
+
+    private void setSourceError(BError sourceError) {
+        done.set(true);
+        currentChunk = new byte[0];
+        this.error = DiagnosticLog.errorWithCause(DiagnosticErrorCode.CANNOT_READ_SOURCE_STREAM, sourceError,
+                sourceError.getMessage());
     }
 
     public BError getError() {
