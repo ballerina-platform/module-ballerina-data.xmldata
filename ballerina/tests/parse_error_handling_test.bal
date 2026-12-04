@@ -90,3 +90,16 @@ function testFixedLengthArrayRestFieldWithExtraElements() {
     test:assertTrue(r4 is Error);
     test:assertEquals((<error>r4).message(), "array size is not compatible with the expected size");
 }
+
+@test:Config {groups: ["parseErrors"]}
+function testFixedLengthArrayRestFieldDoesNotConvertExtraElements() {
+    FixedLengthRest|error r1 = trap parseString("<r><x>1</x><y>2</y><y>bad</y></r>");
+    test:assertEquals(r1, {x: 1, "y": [2]});
+
+    ZeroLengthRest|error r2 = trap parseString("<r><x>1</x><y>bad</y></r>");
+    test:assertEquals(r2, {x: 1, "y": []});
+
+    FixedLengthRest|error r3 = trap parseString("<r><x>1</x><y>2</y><y>bad</y></r>", {allowDataProjection: false});
+    test:assertTrue(r3 is Error);
+    test:assertEquals((<error>r3).message(), "array size is not compatible with the expected size");
+}

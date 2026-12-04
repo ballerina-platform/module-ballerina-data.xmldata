@@ -1043,14 +1043,14 @@ class XmlParser {
                                                                 BString currentFieldName, BString bText,
                                                                 Type restType, XmlParserData xmlParserData) {
         Object currentElement = currentNode.get(currentFieldName);
-        Object result = convertStringToRestExpType(bText, restType);
+        if (currentElement instanceof BArray bArray && DataUtils.isSimpleType(restType)) {
+            addToRestArray(bArray, bText, restType, xmlParserData);
+            return;
+        }
 
+        Object result = convertStringToRestExpType(bText, restType);
         if (currentElement instanceof BArray bArray) {
-            if (DataUtils.isSimpleType(restType)) {
-                addToRestArray(bArray, result, xmlParserData);
-            } else {
-                bArray.add(bArray.getLength() - 1, result);
-            }
+            bArray.add(bArray.getLength() - 1, result);
         } else if (currentElement instanceof BMap && !((BMap<BString, Object>) currentElement).isEmpty()) {
             ((BMap<BString, Object>) currentElement).put(
                     StringUtils.fromString(xmlParserData.textFieldName), result);
@@ -1059,10 +1059,10 @@ class XmlParser {
         }
     }
 
-    private void addToRestArray(BArray bArray, Object value, XmlParserData xmlParserData) {
+    private void addToRestArray(BArray bArray, BString bText, Type restType, XmlParserData xmlParserData) {
         ArrayType arrayType = (ArrayType) TypeUtils.getReferredType(bArray.getType());
         if (arrayType.getState() == ArrayType.ArrayState.OPEN) {
-            bArray.append(value);
+            bArray.append(convertStringToRestExpType(bText, restType));
             return;
         }
         // A closed array is created with filler values, so its length does not count the elements read so far.
@@ -1071,7 +1071,7 @@ class XmlParser {
             DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(xmlParserData.allowDataProjection);
             return;
         }
-        bArray.add(index, value);
+        bArray.add(index, convertStringToRestExpType(bText, restType));
         xmlParserData.closedRestArrayLengths.put(bArray, index + 1);
     }
 
