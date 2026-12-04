@@ -271,3 +271,21 @@ function testScalarReviewRegressions() returns error? {
     test:assertEquals(h.t.length(), 2);
     test:assertEquals(h.t[1].toString(), "b");
 }
+
+type NilableIntAttribute record {|
+    @Attribute
+    int? id;
+|};
+
+@test:Config {groups: ["scalarConversion"]}
+function testUnconvertibleUnionAttributeValue() {
+    string expected = "'string' value 'abc' cannot be converted to 'int?'";
+
+    NilableIntAttribute|error a = parseAsType(xml `<r id="abc"/>`);
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), expected);
+
+    NilableIntAttribute|error b = parseString("<r id=\"abc\"/>");
+    test:assertTrue(b is Error);
+    test:assertEquals((<error>b).message(), expected);
+}
