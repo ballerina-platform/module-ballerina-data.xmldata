@@ -63,6 +63,8 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - `toXml` now applies the annotations of the member record type to each record in a union-typed array field, as it already did for a record-typed array field: `@Name` and `@Namespace` on the type, and `@Name`, `@Namespace` and `@Attribute` on its fields
 - `toXml` now names each member of a record array field with `@Namespace` after the field, as it already did for a single record field, instead of the record type's `@Name`, and no longer adds the record type's namespace declarations to it
 - The compiler plugin now validates `parseString`, `parseBytes`, `parseStream`, `parseAsType` and `transform` calls in every context, such as call arguments, return statements, nested blocks and default values. Code that built with 1.7.x now fails to build if the expected type of such a call has invalid `@xmldata` annotations, such as duplicate element names, or is a `transform` target that XPath results cannot be projected to
+- [[#10007] Read `parseBytes` and `parseStream` input in the encoding given by its byte order mark or XML declaration, such as UTF-16 or ISO-8859-1, instead of always as UTF-8. A document that declares a single-byte encoding but holds UTF-8 bytes is now read in the declared encoding, and an encoding name that is not supported returns an error](https://github.com/ballerina-platform/ballerina-library/issues/10007)
+- [[#9909] Reject malformed UTF-8 in `parseBytes` and `parseStream` instead of replacing it with U+FFFD](https://github.com/ballerina-platform/ballerina-library/issues/9909)
 
 ## [1.7.1] - 2026-10-16
 ### Changed
