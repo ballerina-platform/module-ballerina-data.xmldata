@@ -247,8 +247,7 @@ function testParseStringUnionTypes7() {
     test:assertEquals(a72, {"B":["Brick","Water"],"C":{"c1":"gas","c2":"transparent","#content":"Air"}});
 
     S73|error a73 = parseString(s7);
-    test:assertTrue(a73 is Error);
-    test:assertEquals((<error>a73).message(), "field 'B' cannot be converted into the type '(data.xmldata:record {| string @content; |}|string[])'");
+    test:assertEquals(a73, {"B":["Brick","Water"],"C":{"c1":"gas","c2":"transparent","#content":"Air"}});
 
     // //bug https://github.com/ballerina-platform/ballerina-library/issues/6907
     // S74|error a74 = parseString(s7);
