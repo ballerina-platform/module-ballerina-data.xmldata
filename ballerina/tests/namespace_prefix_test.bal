@@ -40,6 +40,11 @@ type UnprefixedEnvelope record {
 @Namespace {uri: "http://www.w3.org/2003/05/soap-envelope"}
 type UnprefixedBody record {};
 
+type PrefixedChildField record {|
+    @Namespace {prefix: "p", uri: "example1.com"}
+    PhoneResponse child;
+|};
+
 type NamespacePort record {|
     @Namespace {prefix: "p", uri: "example1.com"}
     record {}[] port;
@@ -81,12 +86,16 @@ function testPrefixCheckedWithSyntacticEquality() returns error? {
     string input = string `<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body/></s:Envelope>`;
     PrefixedEnvelope|error a = parseString(input, {useSemanticEquality: false});
     test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), "namespace mismatched for the type: 'PrefixedEnvelope'");
     PrefixedEnvelope|error b = parseAsType(check xml:fromString(input), {useSemanticEquality: false});
     test:assertTrue(b is Error);
+    test:assertEquals((<error>b).message(), "namespace mismatched for the type: 'PrefixedEnvelope'");
 
     string samePrefix = string `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body/></soap:Envelope>`;
     PrefixedEnvelope c = check parseString(samePrefix, {useSemanticEquality: false});
     test:assertEquals(c, {Body: {}});
+    PrefixedEnvelope d = check parseAsType(check xml:fromString(samePrefix), {useSemanticEquality: false});
+    test:assertEquals(d, {Body: {}});
 }
 
 @test:Config {groups: ["namespacePrefix"]}
@@ -96,4 +105,27 @@ function testFieldPrefixDiffersFromDocumentPrefix() returns error? {
     test:assertEquals(a, {port: [{"#content": 1}, {"#content": 3}]});
     NamespacePort b = check parseString(input);
     test:assertEquals(b, {port: [{"#content": 1}, {"#content": 3}]});
+}
+
+
+@test:Config {groups: ["namespacePrefix"]}
+function testRecordFieldPrefixWithSyntacticEquality() returns error? {
+    string input = string `<A xmlns:q="example1.com"><q:child><number>1</number></q:child></A>`;
+    PrefixedChildField a = check parseString(input);
+    test:assertEquals(a, {child: {number: "1"}});
+    PrefixedChildField b = check parseAsType(check xml:fromString(input));
+    test:assertEquals(b, {child: {number: "1"}});
+
+    PrefixedChildField|error c = parseString(input, {useSemanticEquality: false});
+    test:assertTrue(c is Error);
+    test:assertEquals((<error>c).message(), "required field 'child' not present in XML");
+    PrefixedChildField|error d = parseAsType(check xml:fromString(input), {useSemanticEquality: false});
+    test:assertTrue(d is Error);
+    test:assertEquals((<error>d).message(), "required field 'child' not present in XML");
+
+    string samePrefix = string `<A xmlns:p="example1.com"><p:child><number>1</number></p:child></A>`;
+    PrefixedChildField e = check parseString(samePrefix, {useSemanticEquality: false});
+    test:assertEquals(e, {child: {number: "1"}});
+    PrefixedChildField f = check parseAsType(check xml:fromString(samePrefix), {useSemanticEquality: false});
+    test:assertEquals(f, {child: {number: "1"}});
 }
