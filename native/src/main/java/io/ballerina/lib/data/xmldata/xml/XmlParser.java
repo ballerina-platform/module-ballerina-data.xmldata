@@ -33,11 +33,13 @@ import io.ballerina.runtime.api.creators.ValueCreator;
 import io.ballerina.runtime.api.flags.SymbolFlags;
 import io.ballerina.runtime.api.types.ArrayType;
 import io.ballerina.runtime.api.types.Field;
+import io.ballerina.runtime.api.types.FiniteType;
 import io.ballerina.runtime.api.types.MapType;
 import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.RecordType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
+import io.ballerina.runtime.api.types.UnionType;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.utils.XmlUtils;
@@ -588,7 +590,7 @@ class XmlParser {
             if (DataUtils.isXmlTextType(fieldType)) {
                 addEmptyTextIfUnset(fieldType, bFieldName, xmlParserData);
             }
-            if (DataUtils.isNonNilablePrimitive(fieldType.getTag())
+            if (isNonNilableScalar(fieldType)
                     && !SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.OPTIONAL)
                     && xmlParserData.currentNode.get(StringUtils.fromString(currentField.getFieldName())) == null) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE,
@@ -611,6 +613,17 @@ class XmlParser {
         if (closedElement != null) {
             xmlParserData.siblings.put(closedElement, true);
         }
+    }
+
+    // A field of such a type gets its value only from the element's text, so an empty element leaves it unset.
+    private static boolean isNonNilableScalar(Type type) {
+        return switch (type.getTag()) {
+            case TypeTags.FINITE_TYPE_TAG -> !((FiniteType) type).getValueSpace().contains(null);
+            case TypeTags.UNION_TAG -> ((UnionType) type).getMemberTypes().stream()
+                    .allMatch(member -> isNonNilableScalar(TypeUtils.getReferredType(member)));
+            case TypeTags.ARRAY_TAG, TypeTags.TUPLE_TAG -> false;
+            default -> !type.isNilable() && DataUtils.isSimpleType(type);
+        };
     }
 
     private void validateRequiredFields(XmlParserData xmlParserData) {
