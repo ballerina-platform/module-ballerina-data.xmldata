@@ -885,7 +885,7 @@ class XmlTraversal {
                     }
                 } else {
                     Field currentField = analyzerData.currentField;
-                    if (currentField != null && DataUtils.isNonNilablePrimitive(type.getTag())
+                    if (currentField != null && DataUtils.isNonNilableScalar(type)
                             && !SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.OPTIONAL)) {
                         throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE,
                                 currentField.getFieldName(), currentField.getFieldType());

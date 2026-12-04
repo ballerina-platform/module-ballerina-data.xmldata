@@ -30,6 +30,7 @@ import io.ballerina.runtime.api.flags.SymbolFlags;
 import io.ballerina.runtime.api.types.AnnotatableType;
 import io.ballerina.runtime.api.types.ArrayType;
 import io.ballerina.runtime.api.types.Field;
+import io.ballerina.runtime.api.types.FiniteType;
 import io.ballerina.runtime.api.types.MapType;
 import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.RecordType;
@@ -484,9 +485,15 @@ public class DataUtils {
         return typeTag == TypeTags.STRING_TAG || typeTag == TypeTags.ANYDATA_TAG || typeTag == TypeTags.JSON_TAG;
     }
 
-    public static boolean isNonNilablePrimitive(int typeTag) {
-        return typeTag == TypeTags.STRING_TAG || typeTag == TypeTags.INT_TAG || typeTag == TypeTags.FLOAT_TAG
-                || typeTag == TypeTags.DECIMAL_TAG || typeTag == TypeTags.BOOLEAN_TAG || typeTag == TypeTags.BYTE_TAG;
+    // A field of such a type gets its value only from the element's text, so an empty element leaves it unset.
+    public static boolean isNonNilableScalar(Type type) {
+        return switch (type.getTag()) {
+            case TypeTags.FINITE_TYPE_TAG -> !((FiniteType) type).getValueSpace().contains(null);
+            case TypeTags.UNION_TAG -> ((UnionType) type).getMemberTypes().stream()
+                    .allMatch(member -> isNonNilableScalar(TypeUtils.getReferredType(member)));
+            case TypeTags.ARRAY_TAG, TypeTags.TUPLE_TAG -> false;
+            default -> !type.isNilable() && isSimpleType(type) && !TypeTags.isXMLTypeTag(type.getTag());
+        };
     }
 
     public static BArray createArrayValue(Type type) {
