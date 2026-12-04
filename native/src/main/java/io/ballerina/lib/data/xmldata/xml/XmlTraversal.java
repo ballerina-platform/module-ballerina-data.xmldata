@@ -322,7 +322,7 @@ class XmlTraversal {
 
         private Object convertXmlValue(BXml xml, boolean isText, Type type) {
             if (isText) {
-                return DataUtils.convertStringToExpType(StringUtils.fromString(xml.toString()), type);
+                return DataUtils.convertStringToExpType(StringUtils.fromString(xml.getTextValue()), type);
             }
             if (DataUtils.isXmlTextType(type) && xml.getNodeType() == XmlNodeType.ELEMENT) {
                 return getElementText((BXmlItem) xml, type);
