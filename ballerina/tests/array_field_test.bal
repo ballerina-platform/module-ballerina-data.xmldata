@@ -157,3 +157,20 @@ function testFixedLengthArrayFieldWithDefaultAndTooFewElements() {
     FixedPairWithDefault|error c = parseAsType(xml `<r></r>`);
     test:assertEquals(c, {p: [{name: "a"}, {name: "b"}]});
 }
+
+type FixedUnionPair record {|
+    (int|boolean)[2] p;
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testFixedLengthArrayFieldWithEmptyElementBeforeLastElement() {
+    string expected = "array size is not compatible with the expected size";
+
+    FixedUnionPair|error a = parseString("<r><p/><p>1</p></r>", {enableConstraintValidation: false});
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), expected);
+
+    FixedUnionPair|error b = parseAsType(xml `<r><p/><p>1</p></r>`, {enableConstraintValidation: false});
+    test:assertTrue(b is Error);
+    test:assertEquals((<error>b).message(), expected);
+}
