@@ -994,7 +994,7 @@ class XmlParser {
         Object currentElement = xmlParserData.currentNode.get(currentFieldName);
         if (currentElement instanceof BArray bArray) {
             updateNextArrayMemberForRestType(bArray, restType, useSemanticEquality);
-            xmlParserData.siblings.put(elemQName, false);
+            reopenSibling(elemQName, xmlParserData);
             return currentFieldName;
         }
 
@@ -1006,8 +1006,16 @@ class XmlParser {
         tempArray.append(currentElement);
         updateNextArrayMemberForRestType(tempArray, restType, useSemanticEquality);
         xmlParserData.currentNode.put(currentFieldName, tempArray);
-        xmlParserData.siblings.put(elemQName, false);
+        reopenSibling(elemQName, xmlParserData);
         return currentFieldName;
+    }
+
+    // Moves a repeated element to the end of the siblings, so that its children are read as its own.
+    private void reopenSibling(QualifiedName elemQName, XmlParserData xmlParserData) {
+        QualifiedName sibling = xmlParserData.siblings.getMatchedQualifiedName(elemQName);
+        Map<QualifiedName, Boolean> members = xmlParserData.siblings.getMembers();
+        members.remove(sibling);
+        members.put(sibling, false);
     }
 
     private void updateNextArrayMemberForRestType(BArray tempArray, Type restType, boolean useSemanticEquality) {

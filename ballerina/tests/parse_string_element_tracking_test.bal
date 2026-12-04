@@ -250,3 +250,18 @@ function testRestElementInsideSimpleField() {
     OpenWithStringAndIntFields|error c = parseAsType(xml `<R><a>t<x/></a><b>1</b></R>`);
     test:assertEquals(c, {a: "t", b: 1, "x": {}});
 }
+
+@test:Config {groups: ["elementTracking"]}
+function testRepeatedRestElementAfterAnotherElement() returns error? {
+    string input = "<R><z><q>1</q></z><a>x</a><z><q>2</q></z></R>";
+    OpenWithStringField|error a = parseString(input);
+    test:assertEquals(a, {"z": [{"q": 1}, {"q": 2}], a: "x"});
+    OpenWithStringField|error b = parseAsType(check xml:fromString(input));
+    test:assertEquals(b, {"z": [{"q": 1}, {"q": 2}], a: "x"});
+
+    input = "<R><z><a>1</a><b>2</b><a><c>3</c></a></z></R>";
+    record {}|error c = parseString(input);
+    test:assertEquals(c, {"z": {"a": [1, {"c": 3}], "b": 2}});
+    record {}|error d = parseAsType(check xml:fromString(input));
+    test:assertEquals(d, {"z": {"a": [1, {"c": 3}], "b": 2}});
+}
