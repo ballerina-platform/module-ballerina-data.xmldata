@@ -115,29 +115,17 @@ public class DataUtils {
                 useSemanticEquality);
     }
 
-    public static void validateTypeNamespace(String prefix, String uri, RecordType recordType) {
-        ArrayList<String> namespace = getNamespace(recordType);
-        int size = namespace.size();
-        if (size == 0) {
-            return;
-        }
-
-        if (size == 1 && uri.equals(namespace.get(0))) {
-            return;
-        }
-
-        if (namespace.isEmpty() || prefix.equals(namespace.get(0)) && uri.equals(namespace.get(1))) {
-            return;
-        }
-        throw DiagnosticLog.error(DiagnosticErrorCode.NAMESPACE_MISMATCH, recordType.getName());
+    public static void validateTypeNamespace(String prefix, String uri, RecordType recordType,
+                                             boolean useSemanticEquality) {
+        validateNamespace(getNamespace(recordType), prefix, uri, recordType, useSemanticEquality);
     }
 
     public static void validateTypeNamespaceForNextRecord(String prefix, String uri,
                                                           RecordType recordType, RecordType parentRecord,
-                                                          String fieldName) {
+                                                          String fieldName, boolean useSemanticEquality) {
         ArrayList<String> fieldNamespace = getFieldNamespaceForNextRecord(parentRecord, fieldName);
         if (!fieldNamespace.isEmpty()) {
-            validateFieldNamespaces(fieldNamespace, prefix, uri, recordType);
+            validateNamespace(fieldNamespace, prefix, uri, recordType, useSemanticEquality);
             return;
         }
 
@@ -160,18 +148,16 @@ public class DataUtils {
         throw DiagnosticLog.error(DiagnosticErrorCode.NAMESPACE_MISMATCH, recordType.getName());
     }
 
-    private static void validateFieldNamespaces(ArrayList<String> namespace, String prefix,
-                                                String uri, RecordType recordType) {
+    // The namespace holds the URI, preceded by the prefix if the annotation has one. With semantic equality, a
+    // prefix is only a local alias, so only the URI must match.
+    private static void validateNamespace(ArrayList<String> namespace, String prefix, String uri,
+                                          RecordType recordType, boolean useSemanticEquality) {
         int size = namespace.size();
         if (size == 0) {
             return;
         }
-
-        if (size == 1 && uri.equals(namespace.get(0))) {
-            return;
-        }
-
-        if (namespace.isEmpty() || prefix.equals(namespace.get(0)) && uri.equals(namespace.get(1))) {
+        if (uri.equals(namespace.get(size - 1))
+                && (size == 1 || useSemanticEquality || prefix.equals(namespace.get(0)))) {
             return;
         }
         throw DiagnosticLog.error(DiagnosticErrorCode.NAMESPACE_MISMATCH, recordType.getName());
