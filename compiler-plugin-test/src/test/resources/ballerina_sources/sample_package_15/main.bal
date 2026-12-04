@@ -86,3 +86,45 @@ function transformCalls(xml value, boolean flag) returns error? {
     }
     takeMap(check xmldata:transform(value, `count(//a)`));
 }
+
+function topLevelLocal() {
+    RecordOrMap|error topLevel = xmldata:parseString(XML_STRING);
+    RecordOrMap|error split =
+        xmldata:parseString(XML_STRING);
+    take(topLevel);
+    take(split);
+}
+
+function explicitTypedesc(boolean flag) returns error? {
+    anydata|error topLevel = xmldata:parseString(XML_STRING, {}, Person);
+    if flag {
+        anydata|error inBlock = xmldata:parseString(XML_STRING, {}, Person);
+        takePerson(check inBlock.ensureType());
+    }
+    takePerson(check topLevel.ensureType());
+}
+
+anydata|error moduleExplicitTypedesc = xmldata:parseString(XML_STRING, {}, Person);
+
+function transformAnydataReturn(xml value) returns anydata|error {
+    return xmldata:transform(value, `count(//a)`);
+}
+
+function transformJsonReturn(xml value) returns json|error {
+    return xmldata:transform(value, `count(//a)`);
+}
+
+function takeJson(json value) {
+}
+
+function transformOverlappingTypes(xml value, boolean flag) returns error? {
+    takeJson(check xmldata:transform(value, `count(//a)`));
+    anydata topLevel = check xmldata:transform(value, `count(//a)`);
+    int|map<int> intOrMap = check xmldata:transform(value, `count(//a)`);
+    if flag {
+        json inBlock = check xmldata:transform(value, `count(//a)`);
+        takeJson(inBlock);
+    }
+}
+
+anydata moduleTransform = checkpanic xmldata:transform(xml `<a/>`, `count(//a)`);
