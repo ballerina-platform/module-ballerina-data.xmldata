@@ -521,6 +521,7 @@ class XmlParser {
                 throw DiagnosticLog.error(DiagnosticErrorCode.REQUIRED_ATTRIBUTE_NOT_PRESENT, attribute.getFieldName());
             }
         }
+        DataUtils.validateFixedLengthArrays(xmlParserData, xmlParserData.currentNode);
     }
 
     private void readElement(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData) {
@@ -643,7 +644,7 @@ class XmlParser {
 
         if (fieldType.getTag() == TypeTags.ARRAY_TAG) {
             Type elementType = TypeUtils.getReferredType(((ArrayType) fieldType).getElementType());
-            if (temp == null) {
+            if (temp == null || !xmlParserData.arrayIndexes.peek().containsKey(fieldName)) {
                 xmlParserData.arrayIndexes.peek().put(fieldName, 0);
                 currentNode.put(StringUtils.fromString(fieldName),
                         ValueCreator.createArrayValue((ArrayType) fieldType));
@@ -670,7 +671,7 @@ class XmlParser {
             case TypeTags.RECORD_TYPE_TAG ->
                     updateNextRecord(xmlStreamReader, xmlParserData, fieldName, fieldType, (RecordType) fieldType);
             case TypeTags.ARRAY_TAG -> {
-                if (temp == null) {
+                if (temp == null || !xmlParserData.arrayIndexes.peek().containsKey(fieldName)) {
                     xmlParserData.arrayIndexes.peek().put(fieldName, 0);
                     currentNode.put(StringUtils.fromString(fieldName),
                             ValueCreator.createArrayValue((ArrayType) fieldType));

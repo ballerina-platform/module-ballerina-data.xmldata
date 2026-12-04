@@ -433,17 +433,12 @@ public class DataUtils {
     public static void validateRequiredFields(XmlAnalyzerData analyzerData, BMap<BString, Object> currentMapValue) {
         Map<QualifiedName, Field> fields = analyzerData.fieldHierarchy.peek().getMembers();
         for (QualifiedName key : fields.keySet()) {
-            // Validate required array size
             Field field = fields.get(key);
             String fieldName = field.getFieldName();
             Type fieldType = TypeUtils.getReferredType(field.getFieldType());
-            if (fieldType.getTag() == TypeTags.ARRAY_TAG) {
-                ArrayType arrayType = (ArrayType) fieldType;
-                if (arrayType.getSize() != -1
-                        && arrayType.getSize() != ((BArray) currentMapValue.get(
-                        StringUtils.fromString(fieldName))).getLength()) {
-                    throw DiagnosticLog.error(DiagnosticErrorCode.ARRAY_SIZE_MISMATCH);
-                }
+            if (fieldType.getTag() == TypeTags.ARRAY_TAG
+                    && (((ArrayType) fieldType).getState() == ArrayType.ArrayState.OPEN
+                    || currentMapValue.get(StringUtils.fromString(fieldName)) != null)) {
                 continue;
             }
 
@@ -459,6 +454,36 @@ public class DataUtils {
                 throw DiagnosticLog.error(DiagnosticErrorCode.REQUIRED_ATTRIBUTE_NOT_PRESENT, field.getFieldName());
             }
         }
+        validateFixedLengthArrays(analyzerData, currentMapValue);
+    }
+
+    public static void validateFixedLengthArrays(XmlAnalyzerMetaData analyzerData,
+                                                 BMap<BString, Object> mapValue) {
+        if (analyzerData.arrayIndexes.isEmpty()) {
+            return;
+        }
+        for (String fieldName : analyzerData.arrayIndexes.peek().keySet()) {
+            Object value = mapValue.get(StringUtils.fromString(fieldName));
+            if (value instanceof BArray bArray && hasUnfilledMember(bArray)) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.ARRAY_SIZE_MISMATCH);
+            }
+        }
+    }
+
+    // A closed array whose member type has no filler value keeps () in the slots no value was read into.
+    private static boolean hasUnfilledMember(BArray bArray) {
+        Type arrayType = TypeUtils.getReferredType(bArray.getType());
+        if (arrayType.getTag() != TypeTags.ARRAY_TAG
+                || ((ArrayType) arrayType).getState() != ArrayType.ArrayState.CLOSED
+                || ((ArrayType) arrayType).getElementType().isNilable()) {
+            return false;
+        }
+        for (int i = 0; i < bArray.getLength(); i++) {
+            if (bArray.get(i) == null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean isArrayValueAssignable(Type type) {

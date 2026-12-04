@@ -205,6 +205,7 @@ public static void popXsdValidationStacks(XmlAnalyzerMetaData xmlAnalyzerMetaDat
             modelGroup.validateMinOccurrences();
         }
         String completedFieldName = modelGroup.getFieldName();
+        DataUtils.validateFixedLengthArrays(xmlAnalyzerMetaData, xmlAnalyzerMetaData.currentNode);
         xmlAnalyzerMetaData.currentNode = (BMap<BString, Object>) xmlAnalyzerMetaData.nodesStack.pop();
         xmlAnalyzerMetaData.modelGroupStack.pop();
         xmlAnalyzerMetaData.rootRecord = xmlAnalyzerMetaData.recordTypeStack.pop();
