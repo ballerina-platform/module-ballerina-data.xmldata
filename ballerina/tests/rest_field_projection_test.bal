@@ -272,3 +272,18 @@ function testTextOfProjectedElementInArrayRest() {
     record {|int[]...;|}|error f = parseAsType(xml `<A><n>1</n><n>2<m/></n><n>3</n></A>`);
     test:assertEquals(f, {"n": [1, 3]});
 }
+
+@test:Config {groups: ["restProjection"]}
+function testRepeatedEmptyElementInNilableRest() {
+    string expectedSuffix = "value for the field 'a' found 'array' value";
+    foreach string input in ["<A><a>1</a><a/></A>", "<A><a/><a/></A>", "<A><a/><a>1</a></A>"] {
+        record {|int?...;|}|error a = parseAsType(check xml:fromString(input));
+        test:assertTrue(a is Error, input);
+
+        record {|int?...;|}|error b = parseString(input);
+        test:assertTrue(b is Error, input);
+        test:assertTrue((<error>b).message().endsWith(expectedSuffix), (<error>b).message());
+    } on fail error e {
+        test:assertFail(e.message());
+    }
+}

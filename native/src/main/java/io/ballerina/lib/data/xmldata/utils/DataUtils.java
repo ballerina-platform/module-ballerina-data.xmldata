@@ -1402,6 +1402,11 @@ public class DataUtils {
         };
     }
 
+    public static boolean isDeclaredField(BMap<BString, Object> node, BString key) {
+        return TypeUtils.getReferredType(node.getType()) instanceof RecordType recordType
+                && recordType.getFields().containsKey(key.getValue());
+    }
+
     public static boolean isSimpleType(Type type) {
         return switch (type.getTag()) {
             case TypeTags.JSON_TAG, TypeTags.ANYDATA_TAG, TypeTags.MAP_TAG, TypeTags.OBJECT_TYPE_TAG,

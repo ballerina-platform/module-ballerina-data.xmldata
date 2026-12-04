@@ -698,13 +698,16 @@ class XmlTraversal {
                     BString bElemName = StringUtils.fromString(elemName);
                     if (restType.getTag() == TypeTags.ARRAY_TAG && mapValue.get(bElemName) instanceof BArray array) {
                         array.add(analyzerData.arrayIndexes.peek().get(elemName), (Object) null);
+                    } else if (hasRestValue(mapValue, bElemName)) {
+                        throw DiagnosticLog.error(DiagnosticErrorCode.FOUND_ARRAY_FOR_NON_ARRAY_TYPE, restType,
+                                elemName);
                     } else {
                         mapValue.put(bElemName, null);
                     }
                 }
                 default -> {
                     BString bElementName = StringUtils.fromString(elemName);
-                    if (mapValue.containsKey(bElementName) && mapValue.get(bElementName) != null) {
+                    if (hasRestValue(mapValue, bElementName)) {
                         handleArrayValueForRestType(xmlItem, elemName, restType, mapValue, analyzerData);
                         return;
                     }
@@ -723,10 +726,19 @@ class XmlTraversal {
             }
         }
 
+        // A declared field holds a null placeholder until its element is read.
+        private boolean hasRestValue(BMap<BString, Object> mapValue, BString key) {
+            return mapValue.containsKey(key)
+                    && (mapValue.get(key) != null || !DataUtils.isDeclaredField(mapValue, key));
+        }
+
         private void checkRestTypeAndConvertForUnionTypes(BXmlItem xmlItem, String elemName,
                   Type restType, Type elementType, BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
             boolean isRestTypeUnion = restType.getTag() == TypeTags.UNION_TAG;
             XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
+            BString bElemName = StringUtils.fromString(elemName);
+            boolean hadValue = mapValue.containsKey(bElemName);
+            Object previousValue = mapValue.get(bElemName);
 
             for (Type memberType: ((UnionType) elementType).getMemberTypes()) {
                 memberType = TypeUtils.getReferredType(memberType);
@@ -740,7 +752,11 @@ class XmlTraversal {
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
                     if (restType.getTag() != TypeTags.ARRAY_TAG) {
-                        mapValue.put(StringUtils.fromString(elemName), null);
+                        if (hadValue) {
+                            mapValue.put(bElemName, previousValue);
+                        } else {
+                            mapValue.remove(bElemName);
+                        }
                     }
                     // ignore
                 }
