@@ -938,7 +938,9 @@ class XmlParser {
         QualifiedName lastElement = getLastElementInSiblings(xmlParserData.siblings.getMembers());
         Type restType = TypeUtils.getReferredType(xmlParserData.restTypes.peek());
 
-        if (!xmlParserData.siblings.isEmpty() && lastElement != null
+        // The start tag of the rest element itself is never a child of an open sibling in the enclosing record.
+        if (this.xmlStreamReader.getDepth() > xmlParserData.parentDepths.peek()
+                && !xmlParserData.siblings.isEmpty() && lastElement != null
                 && !xmlParserData.siblings.getOrDefault(lastElement, true)) {
             // The first child of an open element opens the scope of that element, one level up.
             pushParent(xmlParserData, this.xmlStreamReader.getDepth() - 1);
