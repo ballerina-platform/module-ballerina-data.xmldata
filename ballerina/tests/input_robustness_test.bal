@@ -187,6 +187,9 @@ function testUnresolvedEntityReference() {
     string doc = "<!DOCTYPE x [<!ENTITY e SYSTEM 'file:///etc/passwd'>]><x><v>abc&e;def</v></x>";
     SingleValue|error a = parseString(doc);
     test:assertTrue(a is Error, a is error ? a.message() : a.toString());
+
+    record {|string v;|}|record {|int w;|}|error b = parseString(doc);
+    test:assertTrue(b is Error, b is error ? b.message() : b.toString());
 }
 
 @test:Config {groups: ["inputRobustness"]}
@@ -215,6 +218,9 @@ function testUtf8ByteOrderMark() {
 
     SingleValue|error b = parseStream([input].toStream());
     test:assertEquals(b, {v: "x"});
+
+    SingleValue|error c = parseString("\u{FEFF}<r><v>x</v></r>");
+    test:assertEquals(c, {v: "x"});
 }
 
 @test:Config {groups: ["inputRobustness"]}

@@ -1307,9 +1307,7 @@ class XmlParser {
     }
 
     /**
-     * Limits how many characters entity references and attribute defaults add to the document: at most 10 million or
-     * ten times the input, whichever is larger. Without expansion, the text and attribute values read cannot be longer
-     * than the input, so only the excess is counted.
+     * Limits the characters entity references and attribute defaults add to max(10M, 10 x input).
      *
      * @since 1.7.2
      */
