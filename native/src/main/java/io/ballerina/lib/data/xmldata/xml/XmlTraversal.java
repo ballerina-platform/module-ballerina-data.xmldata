@@ -641,7 +641,7 @@ class XmlTraversal {
                     updateNextMappingValue(recordType, fieldName, fieldType, currentMapValue, analyzerData);
             QName qName = xmlItem.getQName();
             DataUtils.validateTypeNamespaceForNextRecord(qName.getPrefix(), qName.getNamespaceURI(),
-                    recordType, analyzerData.rootRecord, fieldName);
+                    recordType, analyzerData.rootRecord, fieldName, analyzerData.useSemanticEquality);
             handleAttributes(xmlItem, nextValue, analyzerData);
             return nextValue;
         }
@@ -1067,7 +1067,8 @@ class XmlTraversal {
             QualifiedName elementQName = DataUtils.getElementName(xmlItem.getQName(), useSemanticEquality);
             DataUtils.validateAndGetXmlNameFromRecordAnnotation(recordType, recordType.getName(), elementQName,
                             useSemanticEquality);
-            DataUtils.validateTypeNamespace(elementQName.getPrefix(), elementQName.getNamespaceURI(), recordType);
+            DataUtils.validateTypeNamespace(elementQName.getPrefix(), elementQName.getNamespaceURI(), recordType,
+                    analyzerData.useSemanticEquality);
 
             // Keep track of fields and attributes
             DataUtils.updateExpectedTypeStacks(recordType, analyzerData);

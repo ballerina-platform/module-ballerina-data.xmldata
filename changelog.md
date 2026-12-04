@@ -28,6 +28,11 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 
 ### Changed
 - [[#9506] Return an error naming the attribute when the value of a required `@xmldata:Attribute` field does not convert to its type, instead of setting the field to a filler value. As before, a value that does not convert leaves an optional attribute field out, keeps a default value, and gives `()` for a nilable attribute field](https://github.com/ballerina-platform/ballerina-library/issues/9506)
+- [[#7477] Fix the namespace mismatch error when an `@Namespace` annotation uses a different prefix from the XML for the same URI](https://github.com/ballerina-platform/ballerina-library/issues/7477)
+- [[#7547] Fix the namespace mismatch error for SOAP envelopes whose prefix differs from the record's `@Namespace` prefix](https://github.com/ballerina-platform/ballerina-library/issues/7547)
+
+### Changed
+- With `useSemanticEquality` (the default), an `@Namespace` annotation now matches any prefix bound to its URI. Records that are told apart only by prefix for the same URI need `useSemanticEquality: false`.
 
 ## [1.7.1] - 2026-10-16
 ### Changed

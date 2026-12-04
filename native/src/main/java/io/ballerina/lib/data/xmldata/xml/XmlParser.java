@@ -281,7 +281,8 @@ class XmlParser {
         QualifiedName elementQName = getElementName(xmlStreamReader, useSemanticEquality);
         DataUtils.validateAndGetXmlNameFromRecordAnnotation(rootRecord, rootRecord.getName(), elementQName,
                         useSemanticEquality);
-        DataUtils.validateTypeNamespace(elementQName.getPrefix(), elementQName.getNamespaceURI(), rootRecord);
+        DataUtils.validateTypeNamespace(elementQName.getPrefix(), elementQName.getNamespaceURI(), rootRecord,
+                useSemanticEquality);
 
         // Keep track of fields and attributes
         xmlParserData.recordTypeStack.push(rootRecord);
@@ -894,7 +895,8 @@ class XmlParser {
         xmlParserData.rootRecord = recordType;
         xmlParserData.currentNode = updateNextValue(recordType, fieldName, fieldType, xmlParserData);
         QName qName = xmlStreamReader.getName();
-        DataUtils.validateTypeNamespace(qName.getPrefix(), qName.getNamespaceURI(), recordType);
+        DataUtils.validateTypeNamespace(qName.getPrefix(), qName.getNamespaceURI(), recordType,
+                xmlParserData.useSemanticEquality);
         handleAttributes(xmlStreamReader, xmlParserData);
     }
 
