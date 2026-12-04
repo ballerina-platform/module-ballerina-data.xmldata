@@ -464,23 +464,23 @@ public class DataUtils {
         if (analyzerData.arrayIndexes.isEmpty()) {
             return;
         }
-        for (Map.Entry<String, Integer> lastIndex : analyzerData.arrayIndexes.peek().entrySet()) {
-            Object value = mapValue.get(StringUtils.fromString(lastIndex.getKey()));
-            if (value instanceof BArray bArray && hasUnfilledMember(bArray, lastIndex.getValue() + 1)) {
+        for (String fieldName : analyzerData.arrayIndexes.peek().keySet()) {
+            Object value = mapValue.get(StringUtils.fromString(fieldName));
+            if (value instanceof BArray bArray && hasUnfilledMember(bArray)) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.ARRAY_SIZE_MISMATCH);
             }
         }
     }
 
-    // A closed array whose member type has no filler value keeps () in the slots no element was read into.
-    private static boolean hasUnfilledMember(BArray bArray, int readCount) {
+    // A closed array whose member type has no filler value keeps () in the slots no value was read into.
+    private static boolean hasUnfilledMember(BArray bArray) {
         Type arrayType = TypeUtils.getReferredType(bArray.getType());
         if (arrayType.getTag() != TypeTags.ARRAY_TAG
                 || ((ArrayType) arrayType).getState() != ArrayType.ArrayState.CLOSED
                 || ((ArrayType) arrayType).getElementType().isNilable()) {
             return false;
         }
-        for (int i = readCount; i < bArray.getLength(); i++) {
+        for (int i = 0; i < bArray.getLength(); i++) {
             if (bArray.get(i) == null) {
                 return true;
             }
