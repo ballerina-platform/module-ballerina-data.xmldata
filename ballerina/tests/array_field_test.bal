@@ -174,3 +174,60 @@ function testFixedLengthArrayFieldWithEmptyElementBeforeLastElement() {
     test:assertTrue(b is Error);
     test:assertEquals((<error>b).message(), expected);
 }
+
+type SequenceWithFixedPair record {|
+    @Sequence {minOccurs: 1, maxOccurs: 1}
+    FixedPairSequence seq;
+    string tail;
+|};
+
+type FixedPairSequence record {|
+    @SequenceOrder {value: 1}
+    TeamMember[2] p;
+    @SequenceOrder {value: 2}
+    string q;
+|};
+
+type ChoiceWithFixedPair record {|
+    @Choice {minOccurs: 1, maxOccurs: 1}
+    FixedPairChoice choice;
+    string tail;
+|};
+
+type FixedPairChoice record {|
+    TeamMember[2] p?;
+    string q?;
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testFixedLengthArrayFieldInModelGroupWithTooFewElements() {
+    string expected = "array size is not compatible with the expected size";
+
+    SequenceWithFixedPair|error a = parseString("<r><p><name>x</name></p><q>a</q><tail>t</tail></r>",
+            {enableConstraintValidation: false});
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), expected);
+
+    SequenceWithFixedPair|error b = parseAsType(xml `<r><p><name>x</name></p><q>a</q><tail>t</tail></r>`,
+            {enableConstraintValidation: false});
+    test:assertTrue(b is Error);
+    test:assertEquals((<error>b).message(), expected);
+
+    ChoiceWithFixedPair|error c = parseString("<r><p><name>x</name></p><tail>t</tail></r>",
+            {enableConstraintValidation: false});
+    test:assertTrue(c is Error);
+    test:assertEquals((<error>c).message(), expected);
+
+    ChoiceWithFixedPair|error d = parseAsType(xml `<r><p><name>x</name></p><tail>t</tail></r>`,
+            {enableConstraintValidation: false});
+    test:assertTrue(d is Error);
+    test:assertEquals((<error>d).message(), expected);
+
+    SequenceWithFixedPair|error e = parseString(
+            "<r><p><name>x</name></p><p><name>y</name></p><q>a</q><tail>t</tail></r>");
+    test:assertEquals(e, {seq: {p: [{name: "x"}, {name: "y"}], q: "a"}, tail: "t"});
+
+    SequenceWithFixedPair|error f = parseAsType(
+            xml `<r><p><name>x</name></p><p><name>y</name></p><q>a</q><tail>t</tail></r>`);
+    test:assertEquals(f, {seq: {p: [{name: "x"}, {name: "y"}], q: "a"}, tail: "t"});
+}
