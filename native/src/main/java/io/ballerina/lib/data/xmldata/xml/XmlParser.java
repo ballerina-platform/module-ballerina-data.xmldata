@@ -657,7 +657,7 @@ class XmlParser {
         int parentDepth = this.xmlStreamReader.getDepth() - 1;
         try {
             while (this.xmlStreamReader.next() != END_ELEMENT || this.xmlStreamReader.getDepth() != parentDepth) {
-                // Content of an element that cannot be converted to the rest type is not converted.
+                // Consumes events up to the parent's end tag.
             }
         } catch (XMLStreamException e) {
             handleXMLStreamException(e);
