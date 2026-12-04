@@ -319,3 +319,21 @@ function testXmlTextClosedArrayOverflowElement() returns error? {
     test:assertEquals(g.t.length(), 1);
     test:assertEquals(g.t[0].toString(), "a");
 }
+
+type AnydataAttribute record {|
+    @Attribute
+    anydata id?;
+|};
+
+@test:Config {groups: ["scalarConversion"]}
+function testAnydataAttribute() {
+    AnydataAttribute|error a = parseString("<r id=\"1\"/>");
+    test:assertEquals(a, {id: 1});
+    AnydataAttribute|error b = parseAsType(xml `<r id="1"/>`);
+    test:assertEquals(b, {id: 1});
+
+    AnydataAttribute|error c = parseString("<r id=\"abc\"/>");
+    test:assertEquals(c, {id: "abc"});
+    AnydataAttribute|error d = parseAsType(xml `<r id="abc"/>`);
+    test:assertEquals(d, {id: "abc"});
+}
