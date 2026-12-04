@@ -289,3 +289,33 @@ function testUnconvertibleUnionAttributeValue() {
     test:assertTrue(b is Error);
     test:assertEquals((<error>b).message(), expected);
 }
+
+type ClosedTextArrayUnion record {|
+    xml:Text[1]|string[1] t;
+|};
+
+@test:Config {groups: ["scalarConversion"]}
+function testXmlTextClosedArrayOverflowElement() returns error? {
+    ClosedTextArrayUnion a = check parseAsType(xml `<r><t>a</t><t><b/></t></r>`);
+    test:assertEquals(a.t.length(), 1);
+    test:assertTrue((<any>a.t) is xml:Text[1]);
+    test:assertEquals(a.t[0].toString(), "a");
+
+    FixedTextArray b = check parseString("<r><t>a</t><t><b><c/></b>x</t></r>");
+    test:assertEquals(b.t.length(), 1);
+    test:assertEquals(b.t[0].toString(), "a");
+
+    FixedTextArray|error c = parseString("<r><t>a</t><t><b/></t></r>", {allowDataProjection: false});
+    test:assertTrue(c is Error);
+    FixedTextArray|error d = parseAsType(xml `<r><t>a</t><t><b/></t></r>`, {allowDataProjection: false});
+    test:assertTrue(d is Error);
+
+    FixedTextArray|error e = parseString("<r><t>a</t><t/></r>", {allowDataProjection: false});
+    test:assertTrue(e is Error);
+    FixedTextArray|error f = parseAsType(xml `<r><t>a</t><t/></r>`, {allowDataProjection: false});
+    test:assertTrue(f is Error);
+
+    FixedTextArray g = check parseString("<r><t>a</t><t/></r>");
+    test:assertEquals(g.t.length(), 1);
+    test:assertEquals(g.t[0].toString(), "a");
+}

@@ -534,11 +534,18 @@ class XmlParser {
         }
     }
 
-    private void readElement(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData) {
+    private void readElement(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData)
+            throws XMLStreamException {
         Field openField = xmlParserData.currentField;
         if (openField != null && isXmlTextType(openField.getFieldType())) {
-            throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, openField.getFieldName(),
-                    openField.getFieldType());
+            if (!isPastClosedArraySize(TypeUtils.getReferredType(openField.getFieldType()),
+                    openField.getFieldName(), xmlParserData)) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, openField.getFieldName(),
+                        openField.getFieldType());
+            }
+            DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(xmlParserData.allowDataProjection);
+            skipElement(xmlStreamReader);
+            return;
         }
         QualifiedName elemQName = getElementName(xmlStreamReader, xmlParserData.useSemanticEquality);
         validateModelGroupStack(xmlParserData, elemQName, true);
@@ -627,11 +634,34 @@ class XmlParser {
         if (!(value instanceof BArray array)) {
             return;
         }
+        if (isPastClosedArraySize(fieldType, fieldName.getValue(), xmlParserData)) {
+            DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(xmlParserData.allowDataProjection);
+            return;
+        }
         int index = xmlParserData.arrayIndexes.peek().get(fieldName.getValue());
-        ArrayType arrayType = (ArrayType) fieldType;
-        boolean fits = arrayType.getState() == ArrayType.ArrayState.OPEN || index < arrayType.getSize();
-        if (fits && (array.getLength() <= index || array.get(index) == null)) {
+        if (array.getLength() <= index || array.get(index) == null) {
             array.add(index, ValueCreator.createXmlText(""));
+        }
+    }
+
+    private static boolean isPastClosedArraySize(Type fieldType, String fieldName, XmlParserData xmlParserData) {
+        if (fieldType.getTag() != TypeTags.ARRAY_TAG
+                || ((ArrayType) fieldType).getState() != ArrayType.ArrayState.CLOSED) {
+            return false;
+        }
+        Integer index = xmlParserData.arrayIndexes.peek().get(fieldName);
+        return index != null && index >= ((ArrayType) fieldType).getSize();
+    }
+
+    private static void skipElement(XMLStreamReader xmlStreamReader) throws XMLStreamException {
+        int depth = 1;
+        while (depth > 0) {
+            int event = xmlStreamReader.next();
+            if (event == START_ELEMENT) {
+                depth++;
+            } else if (event == END_ELEMENT) {
+                depth--;
+            }
         }
     }
 
@@ -658,7 +688,8 @@ class XmlParser {
 
     private void validateElementInXsdSequenceOrElement(QualifiedName elemQName,
                HashMap<String, ModelGroupInfo> modelGroupInfo, XMLStreamReader xmlStreamReader,
-               XmlParserData xmlParserData, QualifiedNameMap<Field> visitedFields, QualifiedNameMap<Field> fieldMap) {
+               XmlParserData xmlParserData, QualifiedNameMap<Field> visitedFields, QualifiedNameMap<Field> fieldMap)
+            throws XMLStreamException {
         if (modelGroupInfo != null) {
             for (Map.Entry<String, ModelGroupInfo> entry : modelGroupInfo.entrySet()) {
                 ModelGroupInfo modelGroupValue = entry.getValue();

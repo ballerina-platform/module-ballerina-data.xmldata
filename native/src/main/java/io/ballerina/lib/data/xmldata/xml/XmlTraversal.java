@@ -204,11 +204,11 @@ class XmlTraversal {
             fieldType = TypeUtils.getReferredType(fieldType);
             BString fieldName = StringUtils.fromString(currentField.getFieldName());
             Object value = mapValue.get(fieldName);
-            if (value instanceof BArray && fieldType.getTag() == TypeTags.ARRAY_TAG
-                    && !fieldName.getValue().equals(textFieldName)) {
-                ArrayType arrayType = (ArrayType) fieldType;
-                int currentIndex = analyzerData.arrayIndexes.peek().get(fieldName.getValue());
-                if (arrayType.getState() == ArrayType.ArrayState.CLOSED && arrayType.getSize() <= currentIndex) {
+            if (value instanceof BArray array && !fieldName.getValue().equals(textFieldName)
+                    && array.getType() instanceof ArrayType arrayType
+                    && arrayType.getState() == ArrayType.ArrayState.CLOSED) {
+                Integer currentIndex = analyzerData.arrayIndexes.peek().get(fieldName.getValue());
+                if (currentIndex != null && arrayType.getSize() <= currentIndex) {
                     DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(analyzerData.allowDataProjection);
                     return;
                 }
