@@ -163,24 +163,30 @@ type XmlRest record {|
 function testXmlFieldInParseString() returns error? {
     foreach string input in ["<r><x><a>1</a></x></r>", "<r><x>t</x></r>", "<r><x/></r>", "<r><x a=\"1\">t<b/></x></r>"] {
         xml element = check xml:fromString(input);
+        xml expected = check xml:fromString(input.substring(3, input.length() - 4));
 
-        XmlField|error a = parseString(input);
-        XmlField|error b = parseAsType(element);
-        test:assertTrue(a is XmlField, input);
-        test:assertEquals(describe(a), describe(b), input);
+        XmlField a = check parseString(input);
+        test:assertEquals(a.x, expected, input);
+        XmlField a2 = check parseAsType(element);
+        test:assertEquals(a2.x, expected, input);
 
-        NilableXmlField|error c = parseString(input);
-        NilableXmlField|error c2 = parseAsType(element);
-        test:assertEquals(describe(c), describe(c2), input);
+        NilableXmlField b = check parseString(input);
+        test:assertEquals(b.x, expected, input);
+        NilableXmlField b2 = check parseAsType(element);
+        test:assertEquals(b2.x, expected, input);
 
-        ElementField|error d = parseString(input);
-        ElementField|error d2 = parseAsType(element);
+        ElementField c = check parseString(input);
+        test:assertEquals(c.x, expected, input);
+        ElementField c2 = check parseAsType(element);
+        test:assertEquals(c2.x, expected, input);
+
+        XmlRest|error d = parseString(input);
+        XmlRest|error d2 = parseAsType(element);
         test:assertEquals(describe(d), describe(d2), input);
-
-        XmlRest|error e = parseString(input);
-        XmlRest|error e2 = parseAsType(element);
-        test:assertEquals(describe(e), describe(e2), input);
     }
+
+    XmlRest e = check parseString("<r><x>t</x></r>");
+    test:assertEquals(e, {x: xml `t`});
 
     XmlField a = check parseString("<r><x><a>1</a></x></r>");
     test:assertEquals(a.x, xml `<x><a>1</a></x>`);
