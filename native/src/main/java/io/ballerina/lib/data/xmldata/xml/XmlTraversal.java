@@ -416,6 +416,12 @@ class XmlTraversal {
         private void convertFieldTypeToUnion(BXmlItem xmlItem, Field currentField, String fieldName,
                              Type currentFieldType, BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
             XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
+            BString bFieldName = StringUtils.fromString(fieldName);
+            boolean wasPresent = mapValue.containsKey(bFieldName);
+            Object previousValue = mapValue.get(bFieldName);
+            Map<String, Integer> indexes =
+                    analyzerData.arrayIndexes.isEmpty() ? null : analyzerData.arrayIndexes.peek();
+            Integer previousIndex = indexes == null ? null : indexes.get(fieldName);
             for (Type memberType: ((UnionType) currentFieldType).getMemberTypes()) {
                 memberType = TypeUtils.getReferredType(memberType);
                 try {
@@ -426,8 +432,19 @@ class XmlTraversal {
                     return;
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
-                    mapValue.put(StringUtils.fromString(fieldName), null);
-                    // ignore
+                    if (wasPresent) {
+                        mapValue.put(bFieldName, previousValue);
+                    } else {
+                        mapValue.remove(bFieldName);
+                    }
+                    // The index map is shared with the snapshot, so a failed member's increment is undone here.
+                    if (indexes != null) {
+                        if (previousIndex == null) {
+                            indexes.remove(fieldName);
+                        } else {
+                            indexes.put(fieldName, previousIndex);
+                        }
+                    }
                 }
             }
             throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, currentFieldType);
