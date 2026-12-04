@@ -245,7 +245,7 @@ public class CompilerPluginTest {
                 .filter(r -> r.diagnosticInfo().severity().equals(DiagnosticSeverity.ERROR))
                 .filter(diagnostic -> diagnostic.diagnosticInfo().messageFormat()
                         .equals(XmldataDiagnosticCodes.UNSUPPORTED_XPATH_TYPE.getMessage())).toList();
-        Assert.assertEquals(expectedTypeErrors.size(), 4);
+        Assert.assertEquals(expectedTypeErrors.size(), 2);
     }
 
     @Test
@@ -255,8 +255,7 @@ public class CompilerPluginTest {
         List<Diagnostic> errorDiagnosticsList = diagnosticResult.diagnostics().stream()
                 .filter(r -> r.diagnosticInfo().severity().equals(DiagnosticSeverity.ERROR))
                 .collect(Collectors.toList());
-        // Default value, argument, nested block, return statement and module variable, then a transform argument
-        // of an unsupported type; the valid calls report nothing.
+        // Each invalid call reports once, at the initialized variable if there is one; the valid calls report nothing.
         List<String> diagnostics = errorDiagnosticsList.stream()
                 .sorted(Comparator.comparingInt(diagnostic -> diagnostic.location().lineRange().startLine().line()))
                 .map(diagnostic -> (diagnostic.location().lineRange().startLine().line() + 1) + ": "
@@ -265,6 +264,7 @@ public class CompilerPluginTest {
         String expectedRecord = "invalid type: expected a record type";
         Assert.assertEquals(diagnostics, List.of("24: " + expectedRecord, "31: " + expectedRecord,
                 "33: " + expectedRecord, "39: " + expectedRecord, "42: " + expectedRecord,
-                "87: " + XmldataDiagnosticCodes.UNSUPPORTED_XPATH_TYPE.getMessage()));
+                "87: " + XmldataDiagnosticCodes.UNSUPPORTED_XPATH_TYPE.getMessage(),
+                "91: " + expectedRecord, "92: " + expectedRecord));
     }
 }

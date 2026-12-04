@@ -241,7 +241,8 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
             TypeSymbol typeSymbol = ((VariableSymbol) symbol.get()).typeDescriptor();
             ExpressionNode expressionNode = initializer.get();
             if (isParseFunctionFromXmldata(expressionNode)) {
-                validateParseFunctionExpectedType(typeSymbol, symbol.get().getLocation(), ctx);
+                validateParseFunctionExpectedType(getCallType(expressionNode).orElse(typeSymbol),
+                        symbol.get().getLocation(), ctx);
             } else if (isXpathTransformFunction(expressionNode)) {
                 validateXPathTransformFunctionExpectedType(getCallType(expressionNode).orElse(typeSymbol),
                         symbol.get().getLocation(), ctx);
@@ -267,9 +268,24 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
 
     private void validateXPathTransformFunctionExpectedType(TypeSymbol typeSymbol, Optional<Location> location,
                                                             SyntaxNodeAnalysisContext ctx) {
-        if (!typeSymbol.subtypeOf(xPathSupportedTypes.typeDescriptor())) {
+        if (!canHoldXPathSupportedType(typeSymbol)) {
             reportDiagnosticInfo(ctx, location, XmldataDiagnosticCodes.UNSUPPORTED_XPATH_TYPE);
         }
+    }
+
+    // The runtime projects to any supported type that the expected type contains, so only a type without one fails.
+    private boolean canHoldXPathSupportedType(TypeSymbol typeSymbol) {
+        TypeSymbol supportedType = xPathSupportedTypes.typeDescriptor();
+        if (typeSymbol.subtypeOf(supportedType)) {
+            return true;
+        }
+        TypeSymbol referredType = getReferredTypeSymbol(typeSymbol);
+        if (referredType.typeKind() == TypeDescKind.UNION) {
+            return ((UnionTypeSymbol) referredType).memberTypeDescriptors().stream()
+                    .anyMatch(this::canHoldXPathSupportedType);
+        }
+        return ((UnionTypeSymbol) getReferredTypeSymbol(supportedType)).memberTypeDescriptors().stream()
+                .anyMatch(supportedMember -> supportedMember.subtypeOf(typeSymbol));
     }
 
     private void validateParseFunctionExpectedType(TypeSymbol typeSymbol, Optional<Location> location,
@@ -353,7 +369,8 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
 
         ExpressionNode expressionNode = initializer.get();
         if (isParseFunctionFromXmldata(expressionNode)) {
-            validateParseFunctionExpectedType(typeSymbol, symbol.get().getLocation(), ctx);
+            validateParseFunctionExpectedType(getCallType(expressionNode).orElse(typeSymbol),
+                    symbol.get().getLocation(), ctx);
         } else if (isXpathTransformFunction(expressionNode)) {
             validateXPathTransformFunctionExpectedType(getCallType(expressionNode).orElse(typeSymbol),
                     symbol.get().getLocation(), ctx);
