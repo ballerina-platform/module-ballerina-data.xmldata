@@ -12,6 +12,9 @@ distribution = "2201.14.0"
 [data.xmldata]
 export = true
 
+[platform.java25]
+graalvmCompatible = true
+
 [[platform.java25.dependency]]
 groupId = "io.ballerina.lib"
 artifactId = "data.xmldata-native"
@@ -30,4 +33,4 @@ version = "11.4"
 
 [[platform.java25.dependency]]
 path = "./lib/xmlresolver-4.5.2.jar"
-version = "@xmlresolver.version@"
+version = "4.5.2"
