@@ -76,6 +76,9 @@ function testArrayFieldWithDefaultValue() {
     OrderWithDefaultItems|error c = parseAsType(xml `<Order><number>A1</number></Order>`);
     test:assertEquals(c, {number: "A1", item: []});
 
+    OrderWithDefaultItems|error c2 = parseString("<Order><number>A1</number></Order>");
+    test:assertEquals(c2, {number: "A1", item: []});
+
     OrderWithDefaultCodes|error d = parseAsType(xml `<Order><number>A1</number><code>1</code><code>2</code></Order>`);
     test:assertEquals(d, {number: "A1", code: [1, 2]});
 
@@ -84,6 +87,9 @@ function testArrayFieldWithDefaultValue() {
 
     OrderWithDefaultCodes|error f = parseAsType(xml `<Order><number>A1</number></Order>`);
     test:assertEquals(f, {number: "A1", code: [7]});
+
+    OrderWithDefaultCodes|error f2 = parseString("<Order><number>A1</number></Order>");
+    test:assertEquals(f2, {number: "A1", code: [7]});
 }
 
 type FixedPair record {|
@@ -125,6 +131,33 @@ function testFixedLengthArrayFieldWithFillerMemberAndTooFewElements() {
     test:assertEquals(b, {p: [1, 0]});
 }
 
+type OptionalName record {|
+    string name?;
+|};
+
+type FixedOptionalNamePair record {|
+    OptionalName[2] p;
+|};
+
+type FixedMapPair record {|
+    map<string>[2] p;
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testFixedLengthReferenceArrayFieldWithFillerMemberAndTooFewElements() {
+    FixedOptionalNamePair|error a = parseString("<r><p><name>x</name></p></r>");
+    test:assertEquals(a, {p: [{name: "x"}, {}]});
+
+    FixedOptionalNamePair|error b = parseAsType(xml `<r><p><name>x</name></p></r>`);
+    test:assertEquals(b, {p: [{name: "x"}, {}]});
+
+    FixedMapPair|error c = parseString("<r><p><name>x</name></p></r>");
+    test:assertEquals(c, {p: [{name: "x"}, {}]});
+
+    FixedMapPair|error d = parseAsType(xml `<r><p><name>x</name></p></r>`);
+    test:assertEquals(d, {p: [{name: "x"}, {}]});
+}
+
 type FixedNilablePair record {|
     TeamMember?[2] p;
 |};
@@ -156,6 +189,9 @@ function testFixedLengthArrayFieldWithDefaultAndTooFewElements() {
 
     FixedPairWithDefault|error c = parseAsType(xml `<r></r>`);
     test:assertEquals(c, {p: [{name: "a"}, {name: "b"}]});
+
+    FixedPairWithDefault|error d = parseString("<r></r>");
+    test:assertEquals(d, {p: [{name: "a"}, {name: "b"}]});
 }
 
 type FixedUnionPair record {|
