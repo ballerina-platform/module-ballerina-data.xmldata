@@ -188,3 +188,21 @@ function testEmptyElementForOptionalScalarUnion() returns error? {
     check assertBoth("<r><a>x</a></r>", OptionalScalarUnion, "{\"a\":\"x\"}");
     check assertBoth("<r><a>5</a></r>", OptionalNilableInt, "{\"a\":5}");
 }
+
+type ArrayOrStringRest record {|
+    int[]|string...;
+|};
+
+type ArrayOrStringMap record {|
+    map<int[]|string> m;
+|};
+
+@test:Config {groups: ["unionSemantics"]}
+function testArrayOrScalarRestAndMapUnionsKeepStreaming() returns error? {
+    ArrayOrStringRest|error a = parseString("<r><a>1</a></r>");
+    test:assertEquals(a, {a: "1"});
+    ArrayOrStringRest|error b = parseString("<r><a>z</a><a>2</a></r>");
+    test:assertTrue(b is Error);
+    ArrayOrStringMap|error c = parseString("<r><m><a>1</a></m></r>");
+    test:assertEquals(c, {m: {a: "1"}});
+}

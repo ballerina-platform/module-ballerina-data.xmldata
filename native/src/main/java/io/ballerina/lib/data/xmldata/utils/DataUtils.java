@@ -1422,7 +1422,12 @@ public class DataUtils {
 
     // Choosing between an array member and another member, or projecting into a closed array, needs every element
     // of the field, which only the tree gives. A plain T[]? stays on the streaming parser.
-    private static boolean needsAllElementsToChooseMember(UnionType unionType) {
+    private static boolean needsAllElementsToChooseMember(Type fieldType) {
+        Type referredType = TypeUtils.getReferredType(fieldType);
+        if (referredType.getTag() != TypeTags.UNION_TAG) {
+            return false;
+        }
+        UnionType unionType = (UnionType) referredType;
         boolean hasArrayMember = false;
         int nonNilMembers = 0;
         for (Type memberType : unionType.getMemberTypes()) {
@@ -1451,9 +1456,6 @@ public class DataUtils {
                     return true;
                 }
             }
-            if (needsAllElementsToChooseMember((UnionType) expType)) {
-                return true;
-            }
         }
 
         if (expType.getTag() == TypeTags.ARRAY_TAG) {
@@ -1479,7 +1481,8 @@ public class DataUtils {
         if (expType.getTag() == TypeTags.RECORD_TYPE_TAG) {
             RecordType recordType = (RecordType) expType;
             for (Field field : recordType.getFields().values()) {
-                if (isContainsUnionType(field.getFieldType())) {
+                if (needsAllElementsToChooseMember(field.getFieldType())
+                        || isContainsUnionType(field.getFieldType())) {
                     return true;
                 }
             }
