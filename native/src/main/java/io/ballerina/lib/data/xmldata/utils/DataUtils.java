@@ -46,6 +46,7 @@ import io.ballerina.runtime.api.values.BError;
 import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BString;
 import io.ballerina.runtime.api.values.BTypedesc;
+import io.ballerina.runtime.api.values.BXmlItem;
 import io.ballerina.stdlib.constraint.Constraints;
 
 import java.io.IOException;
@@ -56,6 +57,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -1418,6 +1420,26 @@ public class DataUtils {
         };
     }
 
+    // Choosing between an array member and another member, or projecting into a closed array, needs every element
+    // of the field, which only the tree gives. A plain T[]? stays on the streaming parser.
+    private static boolean needsAllElementsToChooseMember(UnionType unionType) {
+        boolean hasArrayMember = false;
+        int nonNilMembers = 0;
+        for (Type memberType : unionType.getMemberTypes()) {
+            Type member = TypeUtils.getReferredType(memberType);
+            if (member.getTag() == TypeTags.NULL_TAG) {
+                continue;
+            }
+            if (member.getTag() == TypeTags.TUPLE_TAG || (member.getTag() == TypeTags.ARRAY_TAG
+                    && ((ArrayType) member).getState() == ArrayType.ArrayState.CLOSED)) {
+                return true;
+            }
+            hasArrayMember |= member.getTag() == TypeTags.ARRAY_TAG;
+            nonNilMembers++;
+        }
+        return hasArrayMember && nonNilMembers > 1;
+    }
+
     public static boolean isContainsUnionType(Type expType) {
         if (expType == null) {
             return false;
@@ -1428,6 +1450,9 @@ public class DataUtils {
                 if (!isSimpleType(memberType)) {
                     return true;
                 }
+            }
+            if (needsAllElementsToChooseMember((UnionType) expType)) {
+                return true;
             }
         }
 
@@ -1736,6 +1761,9 @@ public class DataUtils {
      * @since 0.1.0
      */
     public static class XmlAnalyzerData extends XmlAnalyzerMetaData {
+        // Union fields of each record value being built, shared by every snapshot of a traversal.
+        public Map<BMap<BString, Object>, Map<String, UnionFieldState>> unionFields = new IdentityHashMap<>();
+
         @SuppressWarnings("unchecked")
         public static XmlAnalyzerData copy(XmlAnalyzerData analyzerData) {
             XmlAnalyzerData data = new XmlAnalyzerData();
@@ -1758,6 +1786,7 @@ public class DataUtils {
             data.xsdModelGroupInfo = (Stack<HashMap<String, ModelGroupInfo>>) analyzerData.xsdModelGroupInfo.clone();
             data.modelGroupStack = (Stack<ModelGroupInfo>) analyzerData.modelGroupStack.clone();
             data.recordTypeStack.addAll(analyzerData.recordTypeStack);
+            data.unionFields = analyzerData.unionFields;
 
             return data;
         }
@@ -1799,6 +1828,15 @@ public class DataUtils {
             this.xsdModelGroupInfo = analyzerData.xsdModelGroupInfo;
             this.modelGroupStack = analyzerData.modelGroupStack;
         }
+    }
+
+    /**
+     * The elements read so far for a union-typed field and the member chosen for them.
+     */
+    public static class UnionFieldState {
+        public final List<BXmlItem> elements = new ArrayList<>();
+        public int memberIndex = -1;
+        public boolean projected = false;
     }
 
     /**
