@@ -48,6 +48,8 @@ public class Constants {
     public static final String ATTRIBUTE = "Attribute";
     public static final String NAME = "Name";
     public static final String CONTENT = "#content";
+    // Set by toXml on a member of a union array whose element name differs from the other members.
+    public static final String ELEMENT_NAME_KEY = "\u0000elementName";
     public static final String FIELD_REGEX = "\\$field\\$\\.";
     public static final String RECORD = "record";
     public static final String RECORD_OR_MAP = "record or map";
