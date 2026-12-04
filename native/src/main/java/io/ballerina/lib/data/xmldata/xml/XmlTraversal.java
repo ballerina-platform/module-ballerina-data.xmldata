@@ -530,7 +530,9 @@ class XmlTraversal {
                     analyzerData.currentField = memberField;
                     convertToFieldType(element, memberField, fieldName, memberType, mapValue, analyzerData);
                 }
-                if (mapValue.get(bFieldName) == null) {
+                boolean leftAbsent = !mapValue.containsKey(bFieldName)
+                        && SymbolFlags.isFlagOn(conversion.unionField().getFlags(), SymbolFlags.OPTIONAL);
+                if (!leftAbsent && mapValue.get(bFieldName) == null) {
                     if (!acceptsNil(memberType)) {
                         // An empty element gives no value for a singleton or enum member.
                         throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName,

@@ -172,3 +172,19 @@ function testEmptyElementForRecordOrSingletonUnion() returns error? {
     check assertBothFail("<r><p/></r>", SingletonUnionHolder);
     check assertBoth("<r><p>none</p></r>", SingletonUnionHolder, "{\"p\":\"none\"}");
 }
+
+type OptionalScalarUnion record {|
+    int|string a?;
+|};
+
+type OptionalNilableInt record {|
+    int? a?;
+|};
+
+@test:Config {groups: ["unionSemantics"]}
+function testEmptyElementForOptionalScalarUnion() returns error? {
+    check assertBoth("<r><a/></r>", OptionalScalarUnion, "{}");
+    check assertBoth("<r><a/></r>", OptionalNilableInt, "{}");
+    check assertBoth("<r><a>x</a></r>", OptionalScalarUnion, "{\"a\":\"x\"}");
+    check assertBoth("<r><a>5</a></r>", OptionalNilableInt, "{\"a\":5}");
+}
