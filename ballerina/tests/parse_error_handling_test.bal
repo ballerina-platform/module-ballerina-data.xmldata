@@ -103,3 +103,18 @@ function testFixedLengthArrayRestFieldDoesNotConvertExtraElements() {
     test:assertTrue(r3 is Error);
     test:assertEquals((<error>r3).message(), "array size is not compatible with the expected size");
 }
+
+type NonSimpleFixedLengthRest record {|
+    int x;
+    map<int>[1]...;
+|};
+
+@test:Config {groups: ["parseErrors"]}
+function testWrappedRuntimeErrorKeepsDetailMessage() {
+    NonSimpleFixedLengthRest|error result = trap parseString("<r><x>1</x><y><a>1</a></y></r>");
+    test:assertTrue(result is Error);
+    string message = (<error>result).message();
+    test:assertTrue(message.startsWith("{ballerina/lang.array}IndexOutOfRange"), message);
+    test:assertTrue(message.includes("array index out of range: index: 1, size: 1"), message);
+    test:assertFalse((<error>result).cause() is Error);
+}

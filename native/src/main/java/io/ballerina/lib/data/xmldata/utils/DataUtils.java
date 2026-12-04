@@ -1354,7 +1354,7 @@ public class DataUtils {
         return convertedValue;
     }
 
-    private static String getPrintableErrorMsg(BError err) {
+    static String getPrintableErrorMsg(BError err) {
         String errorMsg = err.getMessage() != null ? err.getMessage() : "";
         Object details = err.getDetails();
         if (details != null && !details.toString().equals("{}")) {

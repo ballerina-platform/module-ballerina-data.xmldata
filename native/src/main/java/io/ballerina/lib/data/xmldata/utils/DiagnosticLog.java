@@ -52,7 +52,7 @@ public class DiagnosticLog {
         if (errorModule != null && errorModule.equals(ModuleUtils.getModule())) {
             return error;
         }
-        return createXmlError(error.getMessage(), error);
+        return createXmlError(DataUtils.getPrintableErrorMsg(error), error);
     }
 
     public static BError createXmlError(String message) {
