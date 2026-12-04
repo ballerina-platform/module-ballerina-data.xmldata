@@ -1400,7 +1400,7 @@ class XmlParser {
     private boolean addContentToRestField(String text, Type restType, XmlParserData xmlParserData) {
         BString textFieldName = StringUtils.fromString(xmlParserData.textFieldName);
         if (xmlParserData.currentNode.containsKey(textFieldName)) {
-            return true;
+            return xmlParserData.allowDataProjection;
         }
         try {
             xmlParserData.currentNode.put(textFieldName,
