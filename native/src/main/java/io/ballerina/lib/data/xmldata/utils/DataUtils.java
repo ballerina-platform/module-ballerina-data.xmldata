@@ -1569,11 +1569,19 @@ public class DataUtils {
         return hasArrayMember && nonNilMembers > 1;
     }
 
-    public static boolean isContainsUnionType(Type expType) {
-        return isContainsUnionType(expType, Collections.newSetFromMap(new IdentityHashMap<>()));
+    public static boolean requiresXmlTree(Type expType) {
+        return requiresXmlTree(expType, Collections.newSetFromMap(new IdentityHashMap<>()));
     }
 
-    private static boolean isContainsUnionType(Type expType, Set<Type> visitedTypes) {
+    // xml values other than text are built from the element tree, which only the parseAsType traversal keeps.
+    private static boolean isXmlTreeType(Type type) {
+        return switch (type.getTag()) {
+            case TypeTags.XML_TAG, TypeTags.XML_ELEMENT_TAG, TypeTags.XML_COMMENT_TAG, TypeTags.XML_PI_TAG -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean requiresXmlTree(Type expType, Set<Type> visitedTypes) {
         if (expType == null) {
             return false;
         }
@@ -1581,9 +1589,12 @@ public class DataUtils {
         if (!visitedTypes.add(expType)) {
             return false;
         }
+        if (isXmlTreeType(expType)) {
+            return true;
+        }
         if (expType.getTag() == TypeTags.UNION_TAG) {
             for (Type memberType : ((UnionType) expType).getMemberTypes()) {
-                if (!isSimpleType(memberType)) {
+                if (!isSimpleType(memberType) || requiresXmlTree(memberType, visitedTypes)) {
                     return true;
                 }
             }
@@ -1591,33 +1602,33 @@ public class DataUtils {
 
         if (expType.getTag() == TypeTags.ARRAY_TAG) {
             Type memberType = TypeUtils.getReferredType(((ArrayType) expType).getElementType());
-            return isContainsUnionType(memberType, visitedTypes);
+            return requiresXmlTree(memberType, visitedTypes);
         }
 
         if (expType.getTag() == TypeTags.MAP_TAG) {
             Type memberType = TypeUtils.getReferredType(((MapType) expType).getConstrainedType());
-            return isContainsUnionType(memberType, visitedTypes);
+            return requiresXmlTree(memberType, visitedTypes);
         }
 
         if (expType.getTag() == TypeTags.TUPLE_TAG) {
             TupleType tupleType = (TupleType) expType;
             for (Type type : tupleType.getTupleTypes()) {
-                if (isContainsUnionType(type, visitedTypes)) {
+                if (requiresXmlTree(type, visitedTypes)) {
                     return true;
                 }
             }
-            return isContainsUnionType(tupleType.getRestType(), visitedTypes);
+            return requiresXmlTree(tupleType.getRestType(), visitedTypes);
         }
 
         if (expType.getTag() == TypeTags.RECORD_TYPE_TAG) {
             RecordType recordType = (RecordType) expType;
             for (Field field : recordType.getFields().values()) {
                 if (needsAllElementsToChooseMember(field.getFieldType())
-                        || isContainsUnionType(field.getFieldType(), visitedTypes)) {
+                        || requiresXmlTree(field.getFieldType(), visitedTypes)) {
                     return true;
                 }
             }
-            return isContainsUnionType(recordType.getRestFieldType(), visitedTypes);
+            return requiresXmlTree(recordType.getRestFieldType(), visitedTypes);
         }
         return false;
     }

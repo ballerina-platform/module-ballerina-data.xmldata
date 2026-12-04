@@ -135,7 +135,7 @@ class XmlParser {
         try {
             XmlParserData xmlParserData = new XmlParserData();
             XmlInputReader input = new XmlInputReader(reader);
-            if (DataUtils.isContainsUnionType(type)) {
+            if (DataUtils.requiresXmlTree(type)) {
                 String xmlStr = DataUtils.generateStringFromXmlReader(input);
                 if (xmlStr.contains("<!DOCTYPE")) {
                     checkExpansionLimit(xmlStr);
