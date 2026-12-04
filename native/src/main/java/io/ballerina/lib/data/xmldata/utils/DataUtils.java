@@ -56,6 +56,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -1353,7 +1354,7 @@ public class DataUtils {
         return convertedValue;
     }
 
-    private static String getPrintableErrorMsg(BError err) {
+    static String getPrintableErrorMsg(BError err) {
         String errorMsg = err.getMessage() != null ? err.getMessage() : "";
         Object details = err.getDetails();
         if (details != null && !details.toString().equals("{}")) {
@@ -1785,6 +1786,7 @@ public class DataUtils {
         public final Stack<QualifiedName> restFieldsPoints = new Stack<>();
         public final Stack<QualifiedNameMap<Boolean>> parents = new Stack<>();
         public QualifiedNameMap<Boolean> siblings = new QualifiedNameMap<>(new LinkedHashMap<>());
+        public final Map<BArray, Integer> closedRestArrayLengths = new IdentityHashMap<>();
     }
 
     record FieldAnnotationValue(String elementName, String namespaceUri) {

@@ -123,7 +123,14 @@ class XmlParser {
             XmlParserData xmlParserData = new XmlParserData();
             if (DataUtils.isContainsUnionType(type)) {
                 String xmlStr = DataUtils.generateStringFromXmlReader(reader);
-                BXml xmlValue = XmlUtils.parse(xmlStr);
+                BXml xmlValue;
+                try {
+                    xmlValue = XmlUtils.parse(xmlStr);
+                } catch (BError e) {
+                    String message = e.getMessage();
+                    return DiagnosticLog.createXmlError(
+                            message.startsWith(PARSE_ERROR) ? message : PARSE_ERROR_PREFIX + message, e);
+                }
                 return XmlTraversal.traverse(xmlValue, options, type);
             }
 
@@ -131,7 +138,7 @@ class XmlParser {
             XmlParser xmlParser = new XmlParser(reader);
             return xmlParser.parse(type, xmlParserData);
         } catch (BError e) {
-            return e;
+            return DiagnosticLog.toXmlError(e);
         } catch (Throwable e) {
             return DiagnosticLog.error(DiagnosticErrorCode.XML_PARSE_ERROR, e.getMessage());
         }
@@ -173,6 +180,7 @@ class XmlParser {
         xmlParserData.recordTypeStack.clear();
         xmlParserData.restFieldsPoints.clear();
         xmlParserData.arrayIndexes.clear();
+        xmlParserData.closedRestArrayLengths.clear();
     }
 
     public Object parse(XmlParserData xmlParserData) {
@@ -1027,27 +1035,44 @@ class XmlParser {
         }
 
         convertTextRestAndUpdateCurrentNodeForRestType(xmlParserData.currentNode,
-                currentFieldName, bText, restType, StringUtils.fromString(xmlParserData.textFieldName));
+                currentFieldName, bText, restType, xmlParserData);
     }
 
     @SuppressWarnings("unchecked")
     private void convertTextRestAndUpdateCurrentNodeForRestType(BMap<BString, Object> currentNode,
-                                                                BString currentFieldName,
-                                                                BString bText, Type restType, BString textFieldName) {
+                                                                BString currentFieldName, BString bText,
+                                                                Type restType, XmlParserData xmlParserData) {
         Object currentElement = currentNode.get(currentFieldName);
-        Object result = convertStringToRestExpType(bText, restType);
+        if (currentElement instanceof BArray bArray && DataUtils.isSimpleType(restType)) {
+            addToRestArray(bArray, bText, restType, xmlParserData);
+            return;
+        }
 
+        Object result = convertStringToRestExpType(bText, restType);
         if (currentElement instanceof BArray bArray) {
-            if (DataUtils.isSimpleType(restType)) {
-                bArray.append(result);
-            } else {
-                bArray.add(bArray.getLength() - 1, result);
-            }
+            bArray.add(bArray.getLength() - 1, result);
         } else if (currentElement instanceof BMap && !((BMap<BString, Object>) currentElement).isEmpty()) {
-            ((BMap<BString, Object>) currentElement).put(textFieldName, result);
+            ((BMap<BString, Object>) currentElement).put(
+                    StringUtils.fromString(xmlParserData.textFieldName), result);
         } else {
             currentNode.put(currentFieldName, result);
         }
+    }
+
+    private void addToRestArray(BArray bArray, BString bText, Type restType, XmlParserData xmlParserData) {
+        ArrayType arrayType = (ArrayType) TypeUtils.getReferredType(bArray.getType());
+        if (arrayType.getState() == ArrayType.ArrayState.OPEN) {
+            bArray.append(convertStringToRestExpType(bText, restType));
+            return;
+        }
+        // A closed array is created with filler values, so its length does not count the elements read so far.
+        int index = xmlParserData.closedRestArrayLengths.getOrDefault(bArray, 0);
+        if (index >= arrayType.getSize()) {
+            DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(xmlParserData.allowDataProjection);
+            return;
+        }
+        bArray.add(index, convertStringToRestExpType(bText, restType));
+        xmlParserData.closedRestArrayLengths.put(bArray, index + 1);
     }
 
     private QualifiedName getLastElementInSiblings(Map<QualifiedName, Boolean> siblings) {
