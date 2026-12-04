@@ -19,12 +19,6 @@ version = "@toml.version@"
 path = "../native/build/libs/data.xmldata-native-@project.version@.jar"
 
 [[platform.java25.dependency]]
-groupId = "io.ballerina.stdlib"
-artifactId = "constraint-native"
-version = "@constraint.version@"
-path = "./lib/constraint-native-@stdlib.constraintnative.version@.jar"
-
-[[platform.java25.dependency]]
 path = "./lib/Saxon-HE-@project.saxonHeVersion@.jar"
 version = "@project.saxonHeVersion@"
 
