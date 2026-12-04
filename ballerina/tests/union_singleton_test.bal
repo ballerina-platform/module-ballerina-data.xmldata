@@ -99,3 +99,26 @@ function testFailedUnionMemberDoesNotLeakState() returns error? {
     SingletonFirstHolder b = check parseAsType(xml `<r><p><name>A</name></p><name>5</name></r>`);
     test:assertEquals(b, {p: {name: "A"}, name: 5});
 }
+
+type DefaultArrayUnionHolder record {|
+    record {|int a;|}[]|string[] B = <string[]>[];
+|};
+
+type DefaultIntUnionHolder record {|
+    int|string[] B = 0;
+|};
+
+@test:Config {groups: ["unionSingleton"]}
+function testUnionFieldWithDefaultValue() {
+    DefaultArrayUnionHolder|error a = parseAsType(xml `<R><B>x</B></R>`);
+    test:assertEquals(a, {B: ["x"]});
+
+    DefaultArrayUnionHolder|error b = parseString("<R><B>x</B></R>");
+    test:assertEquals(b, {B: ["x"]});
+
+    DefaultArrayUnionHolder|error c = parseAsType(xml `<R><B>x</B><B>y</B></R>`);
+    test:assertEquals(c, {B: ["x", "y"]});
+
+    DefaultIntUnionHolder|error d = parseAsType(xml `<R><B>x</B></R>`);
+    test:assertEquals(d, {B: ["x"]});
+}

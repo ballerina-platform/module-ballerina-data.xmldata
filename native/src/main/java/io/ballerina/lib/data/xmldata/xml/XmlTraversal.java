@@ -418,8 +418,10 @@ class XmlTraversal {
             XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
             BString bFieldName = StringUtils.fromString(fieldName);
             boolean wasPresent = mapValue.containsKey(bFieldName);
-            Object previousValue = mapValue.get(bFieldName);
-            long previousLength = previousValue instanceof BArray array ? array.getLength() : -1;
+            // Only an array read from earlier elements is restored; any other value, such as a default, is cleared.
+            BArray previousArray = mapValue.get(bFieldName) instanceof BArray array
+                    && analyzerData.arrayIndexes.peek().containsKey(fieldName) ? array : null;
+            long previousLength = previousArray != null ? previousArray.getLength() : -1;
             for (Type memberType: ((UnionType) currentFieldType).getMemberTypes()) {
                 memberType = TypeUtils.getReferredType(memberType);
                 try {
@@ -430,9 +432,11 @@ class XmlTraversal {
                     return;
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
-                    if (wasPresent) {
-                        removeElementsAddedTo(previousValue, previousLength);
-                        mapValue.put(bFieldName, previousValue);
+                    if (previousArray != null) {
+                        removeElementsAddedTo(previousArray, previousLength);
+                        mapValue.put(bFieldName, previousArray);
+                    } else if (wasPresent) {
+                        mapValue.put(bFieldName, null);
                     } else {
                         mapValue.remove(bFieldName);
                     }
@@ -442,8 +446,8 @@ class XmlTraversal {
         }
 
         // A failed member may already have added its element to the array read for earlier elements.
-        private static void removeElementsAddedTo(Object value, long previousLength) {
-            if (value instanceof BArray array && array.getLength() > previousLength
+        private static void removeElementsAddedTo(BArray array, long previousLength) {
+            if (array.getLength() > previousLength
                     && ((ArrayType) TypeUtils.getReferredType(array.getType())).getState()
                     == ArrayType.ArrayState.OPEN) {
                 array.setLength(previousLength);
