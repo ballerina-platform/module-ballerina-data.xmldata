@@ -1,5 +1,5 @@
 [plugin]
-id = "constraint-compiler-plugin"
+id = "data.xmldata-compiler-plugin"
 class = "io.ballerina.lib.data.xmldata.compiler.XmldataCompilerPlugin"
 
 [[dependency]]
