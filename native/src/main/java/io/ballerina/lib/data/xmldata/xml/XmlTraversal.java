@@ -1088,7 +1088,8 @@ class XmlTraversal {
 
         private boolean addToRestField(BMap<BString, Object> currentNode, String name, BString value,
                                        Type restType) {
-            if (restType == null) {
+            BString key = StringUtils.fromString(name);
+            if (restType == null || !DataUtils.isAvailableRestKey(currentNode, key)) {
                 return false;
             }
             try {
@@ -1099,7 +1100,7 @@ class XmlTraversal {
                     array.append(converted);
                     converted = array;
                 }
-                currentNode.put(StringUtils.fromString(name), converted);
+                currentNode.put(key, converted);
                 return true;
             } catch (Exception e) {
                 return false;

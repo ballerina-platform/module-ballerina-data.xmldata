@@ -1426,14 +1426,19 @@ class XmlParser {
         if (restType == null || XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI.equals(attQName.getNamespaceURI())) {
             return;
         }
-        try {
-            xmlParserData.currentNode.put(StringUtils.fromString(attQName.getLocalPart()),
-                    convertToRestValue(StringUtils.fromString(value), TypeUtils.getReferredType(restType)));
-        } catch (BError e) {
-            if (!xmlParserData.allowDataProjection) {
-                throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, attQName.getLocalPart(),
-                        xmlParserData.rootRecord);
+        BString fieldName = StringUtils.fromString(attQName.getLocalPart());
+        if (DataUtils.isAvailableRestKey(xmlParserData.currentNode, fieldName)) {
+            try {
+                xmlParserData.currentNode.put(fieldName,
+                        convertToRestValue(StringUtils.fromString(value), TypeUtils.getReferredType(restType)));
+                return;
+            } catch (BError e) {
+                // The attribute is projected out, or rejected below when projection is off.
             }
+        }
+        if (!xmlParserData.allowDataProjection) {
+            throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, attQName.getLocalPart(),
+                    xmlParserData.rootRecord);
         }
     }
 

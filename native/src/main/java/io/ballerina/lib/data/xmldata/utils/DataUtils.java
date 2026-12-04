@@ -1402,6 +1402,11 @@ public class DataUtils {
         };
     }
 
+    // An undeclared attribute must not replace a declared field or a value already read for the same name.
+    public static boolean isAvailableRestKey(BMap<BString, Object> node, BString key) {
+        return !node.containsKey(key) && !isDeclaredField(node, key);
+    }
+
     public static boolean isDeclaredField(BMap<BString, Object> node, BString key) {
         return TypeUtils.getReferredType(node.getType()) instanceof RecordType recordType
                 && recordType.getFields().containsKey(key.getValue());
