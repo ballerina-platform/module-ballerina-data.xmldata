@@ -427,7 +427,8 @@ public class DataUtils {
                 // ignore
             }
         }
-        throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, expType);
+        throw DiagnosticLog.error(DiagnosticErrorCode.CANNOT_CONVERT_TO_EXPECTED_TYPE,
+                PredefinedTypes.TYPE_STRING.getName(), value, expType);
     }
 
     public static void validateRequiredFields(XmlAnalyzerData analyzerData, BMap<BString, Object> currentMapValue) {
@@ -483,7 +484,7 @@ public class DataUtils {
     }
 
     public static boolean isNonNilablePrimitive(int typeTag) {
-        return typeTag == TypeTags.STRING_TAG || typeTag == TypeTags.INT_TAG || typeTag == TypeTags.FLOAT_TAG
+        return typeTag == TypeTags.STRING_TAG || TypeTags.isIntegerTypeTag(typeTag) || typeTag == TypeTags.FLOAT_TAG
                 || typeTag == TypeTags.DECIMAL_TAG || typeTag == TypeTags.BOOLEAN_TAG || typeTag == TypeTags.BYTE_TAG;
     }
 
@@ -534,6 +535,9 @@ public class DataUtils {
     }
 
     public static boolean isSupportedType(Type type) {
+        if (TypeTags.isIntegerTypeTag(type.getTag())) {
+            return true;
+        }
         switch (type.getTag()) {
             case TypeTags.NULL_TAG, TypeTags.INT_TAG, TypeTags.BYTE_TAG, TypeTags.FLOAT_TAG, TypeTags.DECIMAL_TAG,
                  TypeTags.BOOLEAN_TAG, TypeTags.STRING_TAG, TypeTags.RECORD_TYPE_TAG, TypeTags.MAP_TAG,

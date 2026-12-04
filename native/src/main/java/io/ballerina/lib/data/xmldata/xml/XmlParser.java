@@ -37,6 +37,7 @@ import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.RecordType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
+import io.ballerina.runtime.api.types.UnionType;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.utils.XmlUtils;
@@ -291,7 +292,7 @@ class XmlParser {
             text = textValue.text;
         }
 
-        if (text.strip().isBlank()) {
+        if (text.strip().isBlank() && (currentField == null || !isXmlTextType(currentField.getFieldType()))) {
             return;
         }
 
@@ -318,7 +319,8 @@ class XmlParser {
         BString bFieldName = StringUtils.fromString(fieldName);
         Type fieldType = TypeUtils.getReferredType(currentField.getFieldType());
 
-        if (textValue.isCommentInTheMiddle && !DataUtils.isStringValueAssignable(fieldType.getTag())) {
+        if (textValue.isCommentInTheMiddle && !DataUtils.isStringValueAssignable(fieldType.getTag())
+                && !isXmlTextType(fieldType)) {
             throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, fieldType, PredefinedTypes.TYPE_STRING);
         }
 
@@ -438,6 +440,10 @@ class XmlParser {
         if (expType.getTag() == TypeTags.ARRAY_TAG) {
             expType = ((ArrayType) expType).getElementType();
         }
+        int referredTag = TypeUtils.getReferredType(expType).getTag();
+        if (referredTag == TypeTags.ANYDATA_TAG || referredTag == TypeTags.ANY_TAG) {
+            expType = PredefinedTypes.TYPE_JSON;
+        }
         Object result = FromString.fromStringWithType(value, expType);
         if (result instanceof BError) {
             throw (BError) result;
@@ -451,7 +457,9 @@ class XmlParser {
                 return convertStringToRestExpType(value, ((ArrayType) expType).getElementType());
             }
             case TypeTags.INT_TAG, TypeTags.FLOAT_TAG, TypeTags.DECIMAL_TAG, TypeTags.STRING_TAG,
-                    TypeTags.BOOLEAN_TAG, TypeTags.UNION_TAG, TypeTags.FINITE_TYPE_TAG -> {
+                    TypeTags.BOOLEAN_TAG, TypeTags.UNION_TAG, TypeTags.FINITE_TYPE_TAG, TypeTags.BYTE_TAG,
+                    TypeTags.SIGNED8_INT_TAG, TypeTags.SIGNED16_INT_TAG, TypeTags.SIGNED32_INT_TAG,
+                    TypeTags.UNSIGNED8_INT_TAG, TypeTags.UNSIGNED16_INT_TAG, TypeTags.UNSIGNED32_INT_TAG -> {
                 return convertStringToExpType(value, expType);
             }
             case TypeTags.ANYDATA_TAG, TypeTags.JSON_TAG -> {
@@ -459,6 +467,9 @@ class XmlParser {
             }
             case TypeTags.TYPE_REFERENCED_TYPE_TAG -> {
                 return convertStringToRestExpType(value, TypeUtils.getReferredType(expType));
+            }
+            case TypeTags.XML_TEXT_TAG -> {
+                return ValueCreator.createXmlText(value.getValue());
             }
         }
         throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_REST_TYPE, expType.getName());
@@ -486,6 +497,10 @@ class XmlParser {
 
         if (currentField != null) {
             Type fieldType = TypeUtils.getReferredType(currentField.getFieldType());
+            BString bFieldName = StringUtils.fromString(currentField.getFieldName());
+            if (isXmlTextType(fieldType)) {
+                addEmptyTextIfUnset(fieldType, bFieldName, xmlParserData);
+            }
             if (DataUtils.isNonNilablePrimitive(fieldType.getTag())
                     && !SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.OPTIONAL)
                     && xmlParserData.currentNode.get(StringUtils.fromString(currentField.getFieldName())) == null) {
@@ -523,7 +538,19 @@ class XmlParser {
         }
     }
 
-    private void readElement(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData) {
+    private void readElement(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData)
+            throws XMLStreamException {
+        Field openField = xmlParserData.currentField;
+        if (openField != null && isXmlTextType(openField.getFieldType())) {
+            if (!isPastClosedArraySize(TypeUtils.getReferredType(openField.getFieldType()),
+                    openField.getFieldName(), xmlParserData)) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, openField.getFieldName(),
+                        openField.getFieldType());
+            }
+            DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(xmlParserData.allowDataProjection);
+            skipElement(xmlStreamReader);
+            return;
+        }
         QualifiedName elemQName = getElementName(xmlStreamReader, xmlParserData.useSemanticEquality);
         validateModelGroupStack(xmlParserData, elemQName, true);
         updateElementOccurrence(xmlParserData, elemQName);
@@ -599,9 +626,73 @@ class XmlParser {
         initializeNextValueBasedOnExpectedType(fieldName, fieldType, temp, currentNode, xmlParserData);
     }
 
+    // An element with no text still gives an xml:Text value, as in parseAsType.
+    private static void addEmptyTextIfUnset(Type fieldType, BString fieldName, XmlParserData xmlParserData) {
+        Object value = xmlParserData.currentNode.get(fieldName);
+        if (fieldType.getTag() != TypeTags.ARRAY_TAG) {
+            if (value == null) {
+                xmlParserData.currentNode.put(fieldName, ValueCreator.createXmlText(""));
+            }
+            return;
+        }
+        if (!(value instanceof BArray array)) {
+            return;
+        }
+        if (isPastClosedArraySize(fieldType, fieldName.getValue(), xmlParserData)) {
+            DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(xmlParserData.allowDataProjection);
+            return;
+        }
+        int index = xmlParserData.arrayIndexes.peek().get(fieldName.getValue());
+        if (array.getLength() <= index || array.get(index) == null) {
+            array.add(index, ValueCreator.createXmlText(""));
+        }
+    }
+
+    private static boolean isPastClosedArraySize(Type fieldType, String fieldName, XmlParserData xmlParserData) {
+        if (fieldType.getTag() != TypeTags.ARRAY_TAG
+                || ((ArrayType) fieldType).getState() != ArrayType.ArrayState.CLOSED) {
+            return false;
+        }
+        Integer index = xmlParserData.arrayIndexes.peek().get(fieldName);
+        return index != null && index >= ((ArrayType) fieldType).getSize();
+    }
+
+    private static void skipElement(XMLStreamReader xmlStreamReader) throws XMLStreamException {
+        int depth = 1;
+        while (depth > 0) {
+            int event = xmlStreamReader.next();
+            if (event == START_ELEMENT) {
+                depth++;
+            } else if (event == END_ELEMENT) {
+                depth--;
+            }
+        }
+    }
+
+    private static boolean isXmlTextType(Type type) {
+        Type referredType = TypeUtils.getReferredType(type);
+        if (referredType.getTag() == TypeTags.ARRAY_TAG) {
+            referredType = TypeUtils.getReferredType(((ArrayType) referredType).getElementType());
+        }
+        if (referredType.getTag() == TypeTags.UNION_TAG) {
+            boolean hasText = false;
+            for (Type memberType : ((UnionType) referredType).getMemberTypes()) {
+                Type member = TypeUtils.getReferredType(memberType);
+                if (member.getTag() == TypeTags.XML_TEXT_TAG) {
+                    hasText = true;
+                } else if (member.getTag() != TypeTags.NULL_TAG) {
+                    return false;
+                }
+            }
+            return hasText;
+        }
+        return referredType.getTag() == TypeTags.XML_TEXT_TAG;
+    }
+
     private void validateElementInXsdSequenceOrElement(QualifiedName elemQName,
                HashMap<String, ModelGroupInfo> modelGroupInfo, XMLStreamReader xmlStreamReader,
-               XmlParserData xmlParserData, QualifiedNameMap<Field> visitedFields, QualifiedNameMap<Field> fieldMap) {
+               XmlParserData xmlParserData, QualifiedNameMap<Field> visitedFields, QualifiedNameMap<Field> fieldMap)
+            throws XMLStreamException {
         if (modelGroupInfo != null) {
             for (Map.Entry<String, ModelGroupInfo> entry : modelGroupInfo.entrySet()) {
                 ModelGroupInfo modelGroupValue = entry.getValue();
@@ -1148,6 +1239,7 @@ class XmlParser {
                     xmlParserData.attributePrefix + attributeQName.getLocalPart(), attributeQName.getPrefix(),
                     ATTRIBUTE, xmlParserData.useSemanticEquality);
             Field field = xmlParserData.attributeHierarchy.peek().remove(attQName);
+            boolean isDeclaredAttribute = field != null;
             if (field == null) {
                 // Here attQName state is set to NOT_DEFINED since it accessed from field hierarchy.
                 attQName.setAttributeState(NOT_DEFINED);
@@ -1162,6 +1254,9 @@ class XmlParser {
                 xmlParserData.currentNode.put(StringUtils.fromString(field.getFieldName()), convertStringToExpType(
                         StringUtils.fromString(xmlStreamReader.getAttributeValue(i)), field.getFieldType()));
             } catch (Exception e) {
+                if (isDeclaredAttribute && e instanceof BError error) {
+                    throw error;
+                }
                 // Ignore: Expected type will mismatch when element and attribute having same name.
             }
         }
