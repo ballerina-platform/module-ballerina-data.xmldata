@@ -727,7 +727,6 @@ class XmlParser {
         }
     }
 
-    // True for xml:Text, xml:Text? and arrays of them: types whose values hold only the text of an element.
     private static boolean isXmlTextType(Type type) {
         Type referredType = TypeUtils.getReferredType(type);
         if (referredType.getTag() == TypeTags.ARRAY_TAG) {
