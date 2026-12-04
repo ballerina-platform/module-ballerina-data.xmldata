@@ -1,6 +1,14 @@
 # Change Log
 This file contains all the notable changes done to the Ballerina XML Data package through the releases.
 
+## [Unreleased]
+
+### Fixed
+- [[#9426] Fix the `NullPointerException` when constraint validation fails in a program that does not import `ballerina/constraint`, and the conversion of a field that is a union of a record and a singleton or enum](https://github.com/ballerina-platform/ballerina-library/issues/9426)
+
+### Changed
+- A union member that fails no longer discards the values read for earlier elements of a field, so repeated elements that the record member rejects now fill a following array member instead of failing
+
 ## [1.7.1] - 2026-10-16
 ### Changed
 

@@ -205,7 +205,6 @@ class XmlTraversal {
             BString fieldName = StringUtils.fromString(currentField.getFieldName());
             Object value = mapValue.get(fieldName);
             if (fieldType.getTag() == TypeTags.UNION_TAG) {
-                XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
                 for (Type memberType: ((UnionType) fieldType).getMemberTypes()) {
                     try {
                         if (!(value instanceof BArray) && memberType.getTag() == TypeTags.ARRAY_TAG) {
@@ -216,7 +215,6 @@ class XmlTraversal {
                         fieldType = memberType;
                         break;
                     } catch (Exception ex) {
-                        analyzerData.resetFrom(clonedAnalyzerData);
                         // ignore
                     }
                 }
@@ -416,6 +414,12 @@ class XmlTraversal {
         private void convertFieldTypeToUnion(BXmlItem xmlItem, Field currentField, String fieldName,
                              Type currentFieldType, BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
             XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
+            BString bFieldName = StringUtils.fromString(fieldName);
+            boolean wasPresent = mapValue.containsKey(bFieldName);
+            // Only an array read from earlier elements is restored; any other value, such as a default, is cleared.
+            BArray previousArray = mapValue.get(bFieldName) instanceof BArray array
+                    && analyzerData.arrayIndexes.peek().containsKey(fieldName) ? array : null;
+            long previousLength = previousArray != null ? previousArray.getLength() : -1;
             for (Type memberType: ((UnionType) currentFieldType).getMemberTypes()) {
                 memberType = TypeUtils.getReferredType(memberType);
                 try {
@@ -426,11 +430,26 @@ class XmlTraversal {
                     return;
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
-                    mapValue.put(StringUtils.fromString(fieldName), null);
-                    // ignore
+                    if (previousArray != null) {
+                        removeElementsAddedTo(previousArray, previousLength);
+                        mapValue.put(bFieldName, previousArray);
+                    } else if (wasPresent) {
+                        mapValue.put(bFieldName, null);
+                    } else {
+                        mapValue.remove(bFieldName);
+                    }
                 }
             }
             throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, currentFieldType);
+        }
+
+        // A failed member may already have added its element to the array read for earlier elements.
+        private static void removeElementsAddedTo(BArray array, long previousLength) {
+            if (array.getLength() > previousLength
+                    && ((ArrayType) TypeUtils.getReferredType(array.getType())).getState()
+                    == ArrayType.ArrayState.OPEN) {
+                array.setLength(previousLength);
+            }
         }
 
         private void convertToArrayType(BXmlItem xmlItem, Field field, BMap<BString, Object> mapValue,

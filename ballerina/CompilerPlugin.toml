@@ -1,6 +1,6 @@
 [plugin]
-id = "constraint-compiler-plugin"
+id = "data.xmldata-compiler-plugin"
 class = "io.ballerina.lib.data.xmldata.compiler.XmldataCompilerPlugin"
 
 [[dependency]]
-path = "../compiler-plugin/build/libs/data.xmldata-compiler-plugin-1.7.1.jar"
+path = "../compiler-plugin/build/libs/data.xmldata-compiler-plugin-1.7.2-SNAPSHOT.jar"
