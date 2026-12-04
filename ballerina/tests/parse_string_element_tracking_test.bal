@@ -232,3 +232,21 @@ function testChildrenOfUnmappedElementInXsdSequence() {
             "<Root><ignored><age>1</age></ignored><age>13</age><salary>11.1</salary></Root>");
     test:assertEquals(a, {seq_XSDSequenceRecord: {age: 13, salary: 11.1}});
 }
+
+type OpenWithStringAndIntFields record {
+    string a;
+    int b;
+};
+
+@test:Config {groups: ["elementTracking"]}
+function testRestElementInsideSimpleField() {
+    OpenWithStringAndIntFields|error a = parseString("<R><a>t<x/></a></R>");
+    test:assertTrue(a is error);
+    test:assertEquals((<error>a).message(), "required field 'b' not present in XML");
+
+    OpenWithStringAndIntFields|error b = parseString("<R><a>t<x/></a><b>1</b></R>");
+    test:assertEquals(b, {a: "t", b: 1, "x": {}});
+
+    OpenWithStringAndIntFields|error c = parseAsType(xml `<R><a>t<x/></a><b>1</b></R>`);
+    test:assertEquals(c, {a: "t", b: 1, "x": {}});
+}
