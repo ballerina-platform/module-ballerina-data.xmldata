@@ -81,6 +81,15 @@ type SingletonField record {|
     "x"|"y" a;
 |};
 
+type SingletonAndXmlFields record {|
+    "x"|"y" a;
+    xml x;
+|};
+
+type TextField record {|
+    xml:Text t;
+|};
+
 @test:Config {groups: ["textAndEmpty"]}
 function testEmptyElementForNonNilableField() returns error? {
     foreach string input in ["<r><a></a></r>", "<r><a/></r>"] {
@@ -94,7 +103,21 @@ function testEmptyElementForNonNilableField() returns error? {
 
         SingletonField|error c = parseString(input);
         test:assertTrue(c is Error, input);
+        test:assertEquals((<error>c).message(), "field 'a' cannot be converted into the type '(\"x\"|\"y\")'");
+
+        SingletonField|error c2 = parseAsType(check xml:fromString(input));
+        test:assertTrue(c2 is Error, input);
+        test:assertEquals((<error>c2).message(), "field 'a' cannot be converted into the type '(\"x\"|\"y\")'");
     }
+
+    record {|EnumA a;|}|error i = parseString("<r><a/></r>");
+    test:assertTrue(i is Error);
+    record {|EnumA a;|}|error i2 = parseAsType(xml `<r><a/></r>`);
+    test:assertTrue(i2 is Error);
+
+    SingletonAndXmlFields|error g = parseString("<r><a/><x/></r>");
+    test:assertTrue(g is Error);
+    test:assertEquals((<error>g).message(), "field 'a' cannot be converted into the type '(\"x\"|\"y\")'");
 
     OptionalUnionField d = check parseString("<r><a/></r>");
     test:assertEquals(d, {});
@@ -102,6 +125,9 @@ function testEmptyElementForNonNilableField() returns error? {
     test:assertEquals(e, {a: ()});
     UnionField f = check parseString("<r><a>1</a></r>");
     test:assertEquals(f, {a: 1});
+
+    TextField|error h = parseString("<r><t/></r>");
+    test:assertFalse(h is error);
 }
 
 type XmlField record {|
