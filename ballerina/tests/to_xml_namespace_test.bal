@@ -121,3 +121,118 @@ function testToXmlNamespaceReviewCases() returns error? {
     xml renamedMembers = check toXml(f);
     test:assertEquals(renamedMembers.toString(), "<ClosedRenamedUnion><Foo><a>1</a></Foo><Foo><b>2</b></Foo></ClosedRenamedUnion>");
 }
+
+type NamespacedMixedArray record {
+    @Namespace {uri: "http://www.example.com", prefix: "ex"}
+    (int|map<string>)[] v;
+};
+
+type NamespacedJsonArray record {
+    @Namespace {uri: "http://www.example.com", prefix: "ex"}
+    json[] j;
+};
+
+@test:Config {groups: ["toXmlNamespace"]}
+function testArrayFieldNamespaceOnMapMembers() returns error? {
+    map<string> member = {k: "x"};
+    NamespacedMixedArray a = {v: [1, member]};
+    xml mixed = check toXml(a);
+    test:assertEquals(mixed.toString(), string `<NamespacedMixedArray><ex:v xmlns:ex="http://www.example.com">1</ex:v><ex:v xmlns:ex="http://www.example.com"><k>x</k></ex:v></NamespacedMixedArray>`);
+    test:assertEquals(member, {k: "x"});
+
+    NamespacedJsonArray b = {j: [1, {a: 1}]};
+    xml jsonResult = check toXml(b);
+    test:assertEquals(jsonResult.toString(), string `<NamespacedJsonArray><ex:j xmlns:ex="http://www.example.com">1</ex:j><ex:j xmlns:ex="http://www.example.com"><a>1</a></ex:j></NamespacedJsonArray>`);
+}
+
+@Namespace {uri: "http://www.example.com/type"}
+type TypeNamespacedItem record {
+    string v;
+};
+
+type FieldNamespacedItemArray record {
+    @Namespace {uri: "http://www.example.com", prefix: "ex"}
+    TypeNamespacedItem[] items;
+};
+
+type FieldNamespacedItem record {
+    @Namespace {uri: "http://www.example.com", prefix: "ex"}
+    TypeNamespacedItem items;
+};
+
+@Name {value: "Foo"}
+type RenamedItem record {
+    string a;
+};
+
+type FieldNamespacedRenamedItemArray record {
+    @Namespace {uri: "http://www.example.com", prefix: "ex"}
+    RenamedItem[] items;
+};
+
+@test:Config {groups: ["toXmlNamespace"]}
+function testRecordArrayFieldNamespaceMatchesSingleField() returns error? {
+    FieldNamespacedItemArray a = {items: [{v: "x"}]};
+    xml arrayResult = check toXml(a);
+    test:assertEquals(arrayResult.toString(), string `<FieldNamespacedItemArray><ex:items xmlns:ex="http://www.example.com"><v>x</v></ex:items></FieldNamespacedItemArray>`);
+    FieldNamespacedItem b = {items: {v: "x"}};
+    xml singleResult = check toXml(b);
+    test:assertEquals(singleResult.toString(), string `<FieldNamespacedItem><ex:items xmlns:ex="http://www.example.com"><v>x</v></ex:items></FieldNamespacedItem>`);
+
+    FieldNamespacedRenamedItemArray c = {items: [{a: "x"}]};
+    xml renamedResult = check toXml(c);
+    test:assertEquals(renamedResult.toString(), string `<FieldNamespacedRenamedItemArray><ex:items xmlns:ex="http://www.example.com"><a>x</a></ex:items></FieldNamespacedRenamedItemArray>`);
+    FieldNamespacedRenamedItemArray back = check parseAsType(renamedResult);
+    test:assertEquals(back, c);
+}
+
+type NamespacedAttributeArray record {
+    @Attribute
+    @Namespace {uri: "http://www.example.com", prefix: "ex"}
+    string[] a;
+    string b;
+};
+
+@test:Config {groups: ["toXmlNamespace"]}
+function testAttributeArrayFieldNamespaceAddsNoElements() returns error? {
+    NamespacedAttributeArray a = {a: ["x"], b: "y"};
+    xml result = check toXml(a);
+    test:assertEquals(result.elementChildren().length(), 1);
+    test:assertEquals(result.elementChildren()[0], xml `<b>y</b>`);
+}
+
+isolated function toXmlWithTextFieldName(string textFieldName) returns int {
+    int mismatches = 0;
+    foreach int i in 0 ..< 5000 {
+        xml|error result = toXml(<NamespacedIntArray>{name: [1]}, {textFieldName});
+        if result !is xml || result.toString()
+                != string `<NamespacedIntArray><ex:name xmlns:ex="http://www.example.com">1</ex:name></NamespacedIntArray>` {
+            mismatches += 1;
+        }
+    }
+    return mismatches;
+}
+
+@test:Config {groups: ["toXmlNamespace"]}
+function testConcurrentToXmlWithDifferentTextFieldNames() {
+    worker w1 returns int {
+        return toXmlWithTextFieldName("#content");
+    }
+    worker w2 returns int {
+        return toXmlWithTextFieldName("txt");
+    }
+    int w1Mismatches = wait w1;
+    int w2Mismatches = wait w2;
+    test:assertEquals(w1Mismatches + w2Mismatches, 0);
+}
+
+type MapArray record {
+    map<string>[] m;
+};
+
+@test:Config {groups: ["toXmlNamespace"]}
+function testArrayMemberKeysAreNotElementNames() {
+    MapArray a = {m: [{"\u{0}elementName": "x", k: "v"}]};
+    test:assertTrue(toXml(a) is error);
+    test:assertTrue(toXml({m: [{"\u{0}elementName": "x", k: "v"}]}) is error);
+}

@@ -6,9 +6,11 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 ### Fixed
 - [[#7389] Fix `toXml` dropping the namespace of an array field](https://github.com/ballerina-platform/ballerina-library/issues/7389)
 - [[#6689] Fix `toXml` dropping the namespaces of record members of a union-typed array field](https://github.com/ballerina-platform/ballerina-library/issues/6689)
+- Fix concurrent `toXml` calls with different `textFieldName` values writing each other's text field name
 
 ### Changed
 - `toXml` now applies the annotations of the member record type to each record in a union-typed array field, as it already did for a record-typed array field: `@Name` and `@Namespace` on the type, and `@Name`, `@Namespace` and `@Attribute` on its fields
+- `toXml` now names each member of a record array field with `@Namespace` after the field, as it already did for a single record field, instead of the record type's `@Name`, and no longer adds the record type's namespace declarations to it
 
 ## [1.7.1] - 2026-10-16
 ### Changed
