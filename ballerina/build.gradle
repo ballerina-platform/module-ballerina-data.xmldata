@@ -66,9 +66,6 @@ configurations {
 }
 
 dependencies {
-    externalJars(group: 'io.ballerina.stdlib', name: 'constraint-native', version: "${stdlibConstraintVersion}") {
-        transitive = false
-    }
     externalJars(group: 'net.sf.saxon', name: 'Saxon-HE', version: "${saxonHeVersion}") {
         transitive = false
     }
@@ -79,13 +76,8 @@ dependencies {
 
 task updateTomlFiles {
     doLast {
-        def stdlibDependentConstraintNativeVersion = stdlibConstraintVersion
-        def stdlibDependentConstraintVersion = stripBallerinaExtensionVersion("${stdlibDependentConstraintNativeVersion}")
-
         def newConfig = ballerinaTomlFilePlaceHolder.text.replace("@project.version@", project.version)
         newConfig = newConfig.replace("@toml.version@", tomlVersion)
-        newConfig = newConfig.replace("@stdlib.constraintnative.version@", stdlibDependentConstraintNativeVersion)
-        newConfig = newConfig.replace("@constraint.version@", stdlibDependentConstraintVersion)
         newConfig = newConfig.replace("@project.saxonHeVersion@", project.saxonHeVersion)
         newConfig = newConfig.replace("@project.xmlResolverVersion@", project.xmlResolverVersion)
         ballerinaTomlFile.text = newConfig
