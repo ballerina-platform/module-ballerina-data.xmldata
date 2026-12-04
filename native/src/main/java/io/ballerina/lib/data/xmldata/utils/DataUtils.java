@@ -1765,11 +1765,19 @@ public class DataUtils {
      */
     public static class XmlAnalyzerData extends XmlAnalyzerMetaData {
         // Union fields of each record value being built, shared by every snapshot of a traversal.
-        public Map<BMap<BString, Object>, Map<String, UnionFieldState>> unionFields = new IdentityHashMap<>();
+        public final Map<BMap<BString, Object>, Map<String, UnionFieldState>> unionFields;
+
+        public XmlAnalyzerData() {
+            this(new IdentityHashMap<>());
+        }
+
+        private XmlAnalyzerData(Map<BMap<BString, Object>, Map<String, UnionFieldState>> unionFields) {
+            this.unionFields = unionFields;
+        }
 
         @SuppressWarnings("unchecked")
         public static XmlAnalyzerData copy(XmlAnalyzerData analyzerData) {
-            XmlAnalyzerData data = new XmlAnalyzerData();
+            XmlAnalyzerData data = new XmlAnalyzerData(analyzerData.unionFields);
             data.currentNode = analyzerData.currentNode;
             data.nodesStack = (Stack<Object>) analyzerData.nodesStack.clone();
             data.fieldHierarchy = cloneWithCopiedTop(analyzerData.fieldHierarchy, XmlAnalyzerData::copyFieldMap);
@@ -1789,7 +1797,6 @@ public class DataUtils {
             data.xsdModelGroupInfo = (Stack<HashMap<String, ModelGroupInfo>>) analyzerData.xsdModelGroupInfo.clone();
             data.modelGroupStack = (Stack<ModelGroupInfo>) analyzerData.modelGroupStack.clone();
             data.recordTypeStack.addAll(analyzerData.recordTypeStack);
-            data.unionFields = analyzerData.unionFields;
 
             return data;
         }

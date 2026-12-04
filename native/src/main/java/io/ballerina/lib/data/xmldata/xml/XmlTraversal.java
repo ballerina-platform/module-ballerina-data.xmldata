@@ -710,17 +710,21 @@ class XmlTraversal {
         private void convertToRecordType(BXmlItem xmlItem, Type currentFieldType, String fieldName,
                                          RecordType elementType, BMap<BString, Object> mapValue,
                                          XmlAnalyzerData analyzerData) {
-            analyzerData.currentNode = updateNextRecord(xmlItem, elementType, fieldName,
+            BMap<BString, Object> recordValue = updateNextRecord(xmlItem, elementType, fieldName,
                     currentFieldType, mapValue, analyzerData);
+            analyzerData.currentNode = recordValue;
             RecordType prevRecord = analyzerData.rootRecord;
             analyzerData.rootRecord = elementType;
-            traverseXml(xmlItem.getChildrenSeq(), currentFieldType, analyzerData);
-            validateModelGroupStackForRootElement(analyzerData);
-            initializeAnyAnnotatedArrayFields(analyzerData.currentNode, elementType);
-            validateCurrentElementInfo(analyzerData);
-            DataUtils.validateRequiredFields(analyzerData, analyzerData.currentNode);
-            DataUtils.popExpectedTypeStacks(analyzerData);
-            analyzerData.unionFields.remove(analyzerData.currentNode);
+            try {
+                traverseXml(xmlItem.getChildrenSeq(), currentFieldType, analyzerData);
+                validateModelGroupStackForRootElement(analyzerData);
+                initializeAnyAnnotatedArrayFields(analyzerData.currentNode, elementType);
+                validateCurrentElementInfo(analyzerData);
+                DataUtils.validateRequiredFields(analyzerData, analyzerData.currentNode);
+                DataUtils.popExpectedTypeStacks(analyzerData);
+            } finally {
+                analyzerData.unionFields.remove(recordValue);
+            }
             analyzerData.rootRecord = prevRecord;
             analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
         }
