@@ -27,10 +27,19 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9508] Fix `parseAsType` storing a renamed `json` or `anydata` field under the element name](https://github.com/ballerina-platform/ballerina-library/issues/9508)
 - [[#7477] Fix the namespace mismatch error when an `@Namespace` annotation uses a different prefix from the XML for the same URI](https://github.com/ballerina-platform/ballerina-library/issues/7477)
 - [[#7547] Fix the namespace mismatch error for SOAP envelopes whose prefix differs from the record's `@Namespace` prefix](https://github.com/ballerina-platform/ballerina-library/issues/7547)
+- Fix `parseString` failing with "xml root element is missing" for a document with a DOCTYPE declaration
+- Fix `parseStream` treating a `0xFF` byte as the end of the input
+- Fix `parseStream` failing on a source stream that yields many empty byte arrays
 
 ### Changed
 - [[#9506] Return an error naming the attribute when the value of a required `@xmldata:Attribute` field does not convert to its type, instead of setting the field to a filler value. As before, a value that does not convert leaves an optional attribute field out, keeps a default value, and gives `()` for a nilable attribute field](https://github.com/ballerina-platform/ballerina-library/issues/9506)
 - With `useSemanticEquality` (the default), an `@Namespace` annotation now matches any prefix bound to its URI. In `parseAsType`, and in `parseString` for targets it converts through an XML tree such as unions, the value is first converted with prefixes matched, as before, so a value that parsed before keeps the same result, and a union member that accepts any element, such as `map<anydata>`, is still chosen over a member whose prefix differs. Only if that conversion fails on a prefix is it repeated with URIs alone, and then each union takes its first member that converts with URIs alone.
+- [[#9909] Reject malformed UTF-8 in `parseBytes` and `parseStream` instead of replacing it with U+FFFD; input must be UTF-8 and a declared `encoding` is not used](https://github.com/ballerina-platform/ballerina-library/issues/9909)
+- [[#9742] Reject the noncharacters U+FFFE and U+FFFF, which XML 1.0 excludes](https://github.com/ballerina-platform/ballerina-library/issues/9742)
+- [[#9775] Limit the characters that entity references and attribute defaults add to a document to 10 million or ten times the input, whichever is larger](https://github.com/ballerina-platform/ballerina-library/issues/9775)
+- [[#9643] Apply the element-depth limit of 1000 to `parseAsType`, as `parseString` does](https://github.com/ballerina-platform/ballerina-library/issues/9643)
+- [[#9695] Return the source stream's error from `parseStream` instead of treating it as the end of the input](https://github.com/ballerina-platform/ballerina-library/issues/9695)
+- Return an error for an entity reference that is not replaced, such as an external entity, instead of dropping it
 
 ## [1.7.1] - 2026-10-16
 ### Changed

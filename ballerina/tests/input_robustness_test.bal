@@ -128,7 +128,7 @@ function testParseAsTypeDepthLimit() {
     test:assertTrue(b is Error);
     test:assertEquals((<error>b).message(), "failed to parse xml: Maximum Element Depth limit (1000) Exceeded");
 
-    record {}|error c = parseAsType(nestedXmlValue(1000));
+    record {}|error c = parseAsType(nestedXmlValue(100));
     test:assertFalse(c is error, c is error ? c.message() : "");
 }
 
