@@ -252,9 +252,7 @@ function testScalarReviewRegressions() returns error? {
     test:assertEquals(b, {data: [1, 2]});
 
     NilableTextAlias|error c = parseAsType(xml `<r><t><b/></t></r>`);
-    if c is NilableTextAlias {
-        test:assertFalse((<any>c.t) is xml:Element);
-    }
+    test:assertTrue(c is NilableTextAlias && c.t is ());
 
     NilableText d = check parseString("<r><t/></r>");
     test:assertTrue((<any>d.t) is xml:Text);

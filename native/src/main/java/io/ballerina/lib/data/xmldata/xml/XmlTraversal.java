@@ -270,7 +270,8 @@ class XmlTraversal {
                 return getElementText((BXmlItem) xml, type);
             }
             if (!canHoldXml(type)) {
-                throw DiagnosticLog.error(DiagnosticErrorCode.CANNOT_CONVERT_TO_EXPECTED_TYPE, type, xml, type);
+                throw DiagnosticLog.error(DiagnosticErrorCode.CANNOT_CONVERT_TO_EXPECTED_TYPE,
+                        PredefinedTypes.TYPE_XML.getName(), xml, type);
             }
             return xml.copy(new HashMap<>());
         }
