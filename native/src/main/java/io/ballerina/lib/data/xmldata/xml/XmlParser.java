@@ -54,12 +54,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Stack;
 
 import javax.xml.namespace.QName;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
+import javax.xml.stream.util.StreamReaderDelegate;
 
 import static io.ballerina.lib.data.xmldata.utils.Constants.ENABLE_CONSTRAINT_VALIDATION;
 import static io.ballerina.lib.data.xmldata.utils.XsdUtils.initializeXsdInformation;
@@ -97,13 +97,13 @@ class XmlParser {
         xmlInputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
     }
 
-    private XMLStreamReader xmlStreamReader;
+    private DepthTrackingStreamReader xmlStreamReader;
     public static final String PARSE_ERROR = "failed to parse xml";
     public static final String PARSE_ERROR_PREFIX = PARSE_ERROR + ": ";
 
     XmlParser(Reader stringReader) {
         try {
-            xmlStreamReader = xmlInputFactory.createXMLStreamReader(stringReader);
+            xmlStreamReader = new DepthTrackingStreamReader(xmlInputFactory.createXMLStreamReader(stringReader));
         } catch (XMLStreamException e) {
             handleXMLStreamException(e);
         }
@@ -169,6 +169,7 @@ class XmlParser {
         xmlParserData.restTypes.clear();
         xmlParserData.nodesStack.clear();
         xmlParserData.parents.clear();
+        xmlParserData.parentDepths.clear();
         xmlParserData.siblings.clear();
         xmlParserData.recordTypeStack.clear();
         xmlParserData.restFieldsPoints.clear();
@@ -220,7 +221,8 @@ class XmlParser {
         return false;
     }
 
-    public void parseRecordRest(String startElementName, XmlParserData xmlParserData) {
+    public void parseRecordRest(XmlParserData xmlParserData) {
+        int startDepth = xmlStreamReader.getDepth();
         try {
             boolean readNext = false;
             int next;
@@ -233,8 +235,7 @@ class XmlParser {
 
                 // Terminate the record rest field parsing if the end element is reached.
                 if (next == END_ELEMENT) {
-                    QName endElement = xmlStreamReader.getName();
-                    if (endElement.getLocalPart().equals(startElementName)) {
+                    if (xmlStreamReader.getDepth() == startDepth) {
                         validateCurrentElementInfo(xmlParserData);
                         validateRequiredFields(xmlParserData);
                         popExpectedTypeStacks(xmlParserData);
@@ -478,7 +479,6 @@ class XmlParser {
         xmlParserData.currentField = null;
         QualifiedName elemQName = getElementName(xmlStreamReader, xmlParserData.useSemanticEquality);
         QualifiedNameMap<Boolean> siblings = xmlParserData.siblings;
-        Stack<QualifiedNameMap<Boolean>> parents = xmlParserData.parents;
 
         if (siblings.contains(elemQName) && !siblings.get(elemQName)) {
             siblings.put(elemQName, true);
@@ -494,7 +494,7 @@ class XmlParser {
             }
         }
 
-        if (parents.isEmpty() || !parents.peek().contains(elemQName)) {
+        if (!isEndOfCurrentScope(xmlParserData)) {
             validateModelGroupStack(xmlParserData, elemQName, false);
             return;
         }
@@ -505,6 +505,10 @@ class XmlParser {
         xmlParserData.currentNode = (BMap<BString, Object>) xmlParserData.nodesStack.pop();
         popExpectedTypeStacks(xmlParserData);
         updateSiblingAndRootRecord(xmlParserData);
+        QualifiedName closedElement = xmlParserData.siblings.getMatchedQualifiedName(elemQName);
+        if (closedElement != null) {
+            xmlParserData.siblings.put(closedElement, true);
+        }
     }
 
     private void validateRequiredFields(XmlParserData xmlParserData) {
@@ -561,6 +565,9 @@ class XmlParser {
             } else if (!xmlParserData.allowDataProjection) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, elemName,
                         xmlParserData.rootRecord);
+            } else {
+                skipElement();
+                validateModelGroupStack(xmlParserData, elemQName, false);
             }
             return;
         }
@@ -599,6 +606,17 @@ class XmlParser {
         initializeNextValueBasedOnExpectedType(fieldName, fieldType, temp, currentNode, xmlParserData);
     }
 
+    private void skipElement() {
+        int startDepth = this.xmlStreamReader.getDepth();
+        try {
+            while (this.xmlStreamReader.next() != END_ELEMENT || this.xmlStreamReader.getDepth() != startDepth) {
+                // Content of an element that maps to no field is not converted.
+            }
+        } catch (XMLStreamException e) {
+            handleXMLStreamException(e);
+        }
+    }
+
     private void validateElementInXsdSequenceOrElement(QualifiedName elemQName,
                HashMap<String, ModelGroupInfo> modelGroupInfo, XMLStreamReader xmlStreamReader,
                XmlParserData xmlParserData, QualifiedNameMap<Field> visitedFields, QualifiedNameMap<Field> fieldMap) {
@@ -629,6 +647,8 @@ class XmlParser {
             throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, elemQName.getLocalPart(),
                     xmlParserData.rootRecord);
         }
+        skipElement();
+        validateModelGroupStack(xmlParserData, elemQName, false);
     }
 
     private void updateNextRecordForXsd(XmlParserData xmlParserData,
@@ -708,7 +728,7 @@ class XmlParser {
 
     private void initializeAttributesForNextMappingValue(XmlParserData xmlParserData, String fieldName,
                                                          Type fieldType) {
-        xmlParserData.parents.push(xmlParserData.siblings);
+        pushParent(xmlParserData);
         xmlParserData.siblings = new QualifiedNameMap<>(new LinkedHashMap<>());
         BMap<BString, Object> nextMapValue = updateNextMappingValue(xmlParserData, fieldName, fieldType);
         handleAttributesRest(xmlStreamReader, fieldType, nextMapValue, xmlParserData.useSemanticEquality);
@@ -766,7 +786,7 @@ class XmlParser {
 
     private void updateNextRecord(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData, String fieldName,
                                   Type fieldType, RecordType recordType) {
-        xmlParserData.parents.push(xmlParserData.siblings);
+        pushParent(xmlParserData);
         xmlParserData.siblings = new QualifiedNameMap<>(new LinkedHashMap<>());
         xmlParserData.recordTypeStack.push(xmlParserData.rootRecord);
         xmlParserData.rootRecord = recordType;
@@ -820,8 +840,28 @@ class XmlParser {
         DataUtils.popMappingTypeStacks(xmlParserData);
     }
 
-    private void updateSiblingAndRootRecord(XmlParserData xmlParserData) {
+    private void pushParent(XmlParserData xmlParserData) {
+        pushParent(xmlParserData, xmlStreamReader.getDepth());
+    }
+
+    private void pushParent(XmlParserData xmlParserData, int depth) {
+        xmlParserData.parents.push(xmlParserData.siblings);
+        xmlParserData.parentDepths.push(depth);
+    }
+
+    private void popParent(XmlParserData xmlParserData) {
         xmlParserData.siblings = xmlParserData.parents.pop();
+        xmlParserData.parentDepths.pop();
+    }
+
+    // An end tag closes the current scope only if it is at the depth of the start tag that opened the scope.
+    private boolean isEndOfCurrentScope(XmlParserData xmlParserData) {
+        return !xmlParserData.parentDepths.isEmpty()
+                && xmlParserData.parentDepths.peek() == xmlStreamReader.getDepth();
+    }
+
+    private void updateSiblingAndRootRecord(XmlParserData xmlParserData) {
+        popParent(xmlParserData);
         xmlParserData.rootRecord = xmlParserData.recordTypeStack.pop();
     }
 
@@ -829,7 +869,7 @@ class XmlParser {
     private BMap<BString, Object> handleRestField(QualifiedName elemQName, XmlParserData xmlParserData) {
         xmlParserData.nodesStack.push(xmlParserData.currentNode);
         xmlParserData.restFieldsPoints.push(elemQName);
-        xmlParserData.parents.push(xmlParserData.siblings);
+        pushParent(xmlParserData);
         return (BMap<BString, Object>) parseRestField(xmlParserData);
     }
 
@@ -898,9 +938,12 @@ class XmlParser {
         QualifiedName lastElement = getLastElementInSiblings(xmlParserData.siblings.getMembers());
         Type restType = TypeUtils.getReferredType(xmlParserData.restTypes.peek());
 
-        if (!xmlParserData.siblings.isEmpty() && lastElement != null
+        // The start tag of the rest element itself is never a child of an open sibling in the enclosing record.
+        if (this.xmlStreamReader.getDepth() > xmlParserData.parentDepths.peek()
+                && !xmlParserData.siblings.isEmpty() && lastElement != null
                 && !xmlParserData.siblings.getOrDefault(lastElement, true)) {
-            xmlParserData.parents.push(xmlParserData.siblings);
+            // The first child of an open element opens the scope of that element, one level up.
+            pushParent(xmlParserData, this.xmlStreamReader.getDepth() - 1);
             xmlParserData.siblings = new QualifiedNameMap<>(new LinkedHashMap<>());
             xmlParserData.restFieldsPoints.push(null);
             updateExpectedTypeStacksOfRestType(restType, xmlParserData);
@@ -945,7 +988,7 @@ class XmlParser {
         Object currentElement = xmlParserData.currentNode.get(currentFieldName);
         if (currentElement instanceof BArray bArray) {
             updateNextArrayMemberForRestType(bArray, restType, useSemanticEquality);
-            xmlParserData.siblings.put(elemQName, false);
+            reopenSibling(elemQName, xmlParserData);
             return currentFieldName;
         }
 
@@ -957,8 +1000,16 @@ class XmlParser {
         tempArray.append(currentElement);
         updateNextArrayMemberForRestType(tempArray, restType, useSemanticEquality);
         xmlParserData.currentNode.put(currentFieldName, tempArray);
-        xmlParserData.siblings.put(elemQName, false);
+        reopenSibling(elemQName, xmlParserData);
         return currentFieldName;
+    }
+
+    // Moves a repeated element to the end of the siblings, so that its children are read as its own.
+    private void reopenSibling(QualifiedName elemQName, XmlParserData xmlParserData) {
+        QualifiedName sibling = xmlParserData.siblings.getMatchedQualifiedName(elemQName);
+        Map<QualifiedName, Boolean> members = xmlParserData.siblings.getMembers();
+        members.remove(sibling);
+        members.put(sibling, false);
     }
 
     private void updateNextArrayMemberForRestType(BArray tempArray, Type restType, boolean useSemanticEquality) {
@@ -977,20 +1028,17 @@ class XmlParser {
             xmlParserData.siblings.put(elemQName, true);
         }
 
-        if (DataUtils.isEqualQualifiedName(xmlParserData.restFieldsPoints.peek(), elemQName)) {
-            xmlParserData.currentNode = (BMap<BString, Object>) xmlParserData.nodesStack.pop();
-            xmlParserData.siblings = xmlParserData.parents.pop();
-            xmlParserData.restFieldsPoints.pop();
-            xmlParserData.siblings.put(elemQName, true);
+        if (isEndOfRestField(xmlParserData)) {
+            exitRestField(elemQName, xmlParserData);
             return true;
         }
 
-        if (xmlParserData.parents.isEmpty() || !xmlParserData.parents.peek().contains(elemQName)) {
+        if (!isEndOfCurrentScope(xmlParserData)) {
             return false;
         }
 
         xmlParserData.currentNode = (BMap<BString, Object>) xmlParserData.nodesStack.pop();
-        xmlParserData.siblings = xmlParserData.parents.pop();
+        popParent(xmlParserData);
         if (xmlParserData.siblings.contains(elemQName)) {
             // TODO: This place behaviour is strange need to check and fix it, Properly.
             popMappingTypeStacks(xmlParserData);
@@ -999,7 +1047,33 @@ class XmlParser {
         }
         xmlParserData.restFieldsPoints.pop();
         xmlParserData.siblings.put(elemQName, true);
+        if (isEndOfRestField(xmlParserData)) {
+            exitRestField(elemQName, xmlParserData);
+            return true;
+        }
         return false;
+    }
+
+    private boolean isEndOfRestField(XmlParserData xmlParserData) {
+        return !xmlParserData.restFieldsPoints.isEmpty() && xmlParserData.restFieldsPoints.peek() != null
+                && isEndOfCurrentScope(xmlParserData);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void exitRestField(QualifiedName elemQName, XmlParserData xmlParserData) {
+        xmlParserData.currentNode = (BMap<BString, Object>) xmlParserData.nodesStack.pop();
+        popParent(xmlParserData);
+        xmlParserData.restFieldsPoints.pop();
+        xmlParserData.siblings.put(elemQName, true);
+    }
+
+    // Closes the scopes opened by handleRestField and updateStacksWhenRecordAsRestType for a record-typed rest field.
+    @SuppressWarnings("unchecked")
+    private BMap<BString, Object> exitRecordRestField(QualifiedName elemQName, XmlParserData xmlParserData) {
+        BMap<BString, Object> parentNode = (BMap<BString, Object>) xmlParserData.nodesStack.pop();
+        popParent(xmlParserData);
+        exitRestField(elemQName, xmlParserData);
+        return parentNode;
     }
 
     private void readTextRest(XMLStreamReader xmlStreamReader,
@@ -1213,9 +1287,8 @@ class XmlParser {
                 updateStacksWhenRecordAsRestType(elementQName, xmlParserData);
                 xmlParserData.currentNode = updateNextValue(recordType, fieldName, restType, xmlParserData);
                 handleAttributes(xmlStreamReader, xmlParserData);
-                parseRecordRest(fieldName, xmlParserData);
-                xmlParserData.siblings.clear();
-                return Optional.ofNullable(xmlParserData.nodesStack.pop());
+                parseRecordRest(xmlParserData);
+                return Optional.of(exitRecordRestField(elementQName, xmlParserData));
             }
             case TypeTags.ARRAY_TAG -> {
                 ArrayType arrayType = (ArrayType) restType;
@@ -1237,9 +1310,8 @@ class XmlParser {
                     xmlParserData.currentNode =
                             updateNextValue((RecordType) elemType, fieldName, arrayType, xmlParserData);
                     handleAttributes(xmlStreamReader, xmlParserData);
-                    parseRecordRest(fieldName, xmlParserData);
-                    xmlParserData.siblings.clear();
-                    return Optional.ofNullable(xmlParserData.nodesStack.pop());
+                    parseRecordRest(xmlParserData);
+                    return Optional.of(exitRecordRestField(elementQName, xmlParserData));
                 }
             }
         }
@@ -1250,7 +1322,7 @@ class XmlParser {
         if (!xmlParserData.siblings.contains(elementQName)) {
             xmlParserData.siblings.put(elementQName, false);
         }
-        xmlParserData.parents.push(xmlParserData.siblings);
+        pushParent(xmlParserData);
         xmlParserData.siblings = new QualifiedNameMap<>(new LinkedHashMap<>());
     }
 
@@ -1258,6 +1330,49 @@ class XmlParser {
         QName qName = xmlStreamReader.getName();
         return QualifiedNameFactory.createQualifiedName(qName.getNamespaceURI(), qName.getLocalPart(),
                 qName.getPrefix(), ELEMENT, useSemanticEquality);
+    }
+
+    /**
+     * Tracks the element depth of the reader. A start tag and its end tag report the same depth.
+     *
+     * @since 1.7.2
+     */
+    static class DepthTrackingStreamReader extends StreamReaderDelegate {
+        private int depth = 0;
+        private boolean afterEndElement = false;
+
+        DepthTrackingStreamReader(XMLStreamReader reader) {
+            super(reader);
+        }
+
+        @Override
+        public int next() throws XMLStreamException {
+            if (afterEndElement) {
+                depth--;
+                afterEndElement = false;
+            }
+            int event = super.next();
+            if (event == START_ELEMENT) {
+                depth++;
+            } else if (event == END_ELEMENT) {
+                afterEndElement = true;
+            }
+            return event;
+        }
+
+        @Override
+        public int nextTag() {
+            throw new UnsupportedOperationException("advance with next() to keep the element depth");
+        }
+
+        @Override
+        public String getElementText() {
+            throw new UnsupportedOperationException("advance with next() to keep the element depth");
+        }
+
+        int getDepth() {
+            return depth;
+        }
     }
 
     /**
