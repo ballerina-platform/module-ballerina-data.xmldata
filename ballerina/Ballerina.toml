@@ -19,12 +19,6 @@ version = "1.7.2"
 path = "../native/build/libs/data.xmldata-native-1.7.2-SNAPSHOT.jar"
 
 [[platform.java25.dependency]]
-groupId = "io.ballerina.stdlib"
-artifactId = "constraint-native"
-version = "1.7.0"
-path = "./lib/constraint-native-1.7.0.jar"
-
-[[platform.java25.dependency]]
 path = "./lib/Saxon-HE-11.4.jar"
 version = "11.4"
 
