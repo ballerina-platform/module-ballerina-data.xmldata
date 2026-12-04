@@ -118,7 +118,6 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
         reset();
     }
 
-    // The type that a dependently typed call returns without its error members, which the expected type decides.
     private Optional<TypeSymbol> getCallType(ExpressionNode expressionNode) {
         if (expressionNode.kind() == SyntaxKind.CHECK_EXPRESSION) {
             expressionNode = ((CheckExpressionNode) expressionNode).expression();
