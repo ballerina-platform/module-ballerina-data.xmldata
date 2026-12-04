@@ -459,19 +459,17 @@ class XmlTraversal {
             List<BXmlItem> elements = new ArrayList<>(state.elements);
             elements.add(xmlItem);
 
-            if (!state.projected) {
-                for (int i = state.memberIndex + 1; i < members.size(); i++) {
-                    if (holdsWithoutProjection(members.get(i), count)
-                            && tryConvertWithMember(elements, members.get(i), conversion, analyzerData, true)) {
-                        state.memberIndex = i;
-                        state.elements.add(xmlItem);
-                        return;
-                    }
+            for (int i = state.memberIndex + 1; i < members.size(); i++) {
+                if (holdsWithoutProjection(members.get(i), count)
+                        && tryConvertWithMember(elements, members.get(i), conversion, analyzerData, true)) {
+                    state.memberIndex = i;
+                    state.elements.add(xmlItem);
+                    return;
                 }
             }
 
             if (analyzerData.allowDataProjection) {
-                for (int i = state.projected ? state.memberIndex + 1 : 0; i < members.size(); i++) {
+                for (int i = 0; i < members.size(); i++) {
                     Type memberType = members.get(i);
                     if (memberType.getTag() == TypeTags.ARRAY_TAG && !holdsWithoutProjection(memberType, count)
                             && tryConvertWithMember(elements, memberType, conversion, analyzerData, true)) {
