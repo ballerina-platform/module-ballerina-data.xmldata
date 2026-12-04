@@ -612,6 +612,15 @@ class XmlTraversal {
             };
         }
 
+        // A failed member may already have added its element to the array read for earlier elements.
+        private static void removeElementsAddedTo(Object value, long previousLength) {
+            if (value instanceof BArray array && array.getLength() > previousLength
+                    && ((ArrayType) TypeUtils.getReferredType(array.getType())).getState()
+                    == ArrayType.ArrayState.OPEN) {
+                array.setLength(previousLength);
+            }
+        }
+
         private void convertToArrayType(BXmlItem xmlItem, Field field, BMap<BString, Object> mapValue,
                                         BString bCurrentFieldName, ArrayType arrayType, XmlAnalyzerData analyzerData) {
             Object temp = mapValue.get(bCurrentFieldName);
@@ -879,6 +888,10 @@ class XmlTraversal {
                   Type restType, Type elementType, BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
             boolean isRestTypeUnion = restType.getTag() == TypeTags.UNION_TAG;
             XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
+            BString bElementName = StringUtils.fromString(elemName);
+            boolean wasPresent = mapValue.containsKey(bElementName);
+            Object previousValue = mapValue.get(bElementName);
+            long previousLength = previousValue instanceof BArray array ? array.getLength() : -1;
 
             for (Type memberType: ((UnionType) elementType).getMemberTypes()) {
                 memberType = TypeUtils.getReferredType(memberType);
@@ -891,10 +904,12 @@ class XmlTraversal {
                     return;
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
-                    if (restType.getTag() != TypeTags.ARRAY_TAG) {
-                        mapValue.put(StringUtils.fromString(elemName), null);
+                    if (wasPresent) {
+                        removeElementsAddedTo(previousValue, previousLength);
+                        mapValue.put(bElementName, previousValue);
+                    } else {
+                        clearField(mapValue, bElementName);
                     }
-                    // ignore
                 }
             }
             throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, elemName, elementType);
