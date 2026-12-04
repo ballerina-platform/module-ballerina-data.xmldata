@@ -440,6 +440,10 @@ class XmlParser {
         if (expType.getTag() == TypeTags.ARRAY_TAG) {
             expType = ((ArrayType) expType).getElementType();
         }
+        int referredTag = TypeUtils.getReferredType(expType).getTag();
+        if (referredTag == TypeTags.ANYDATA_TAG || referredTag == TypeTags.ANY_TAG) {
+            expType = PredefinedTypes.TYPE_JSON;
+        }
         Object result = FromString.fromStringWithType(value, expType);
         if (result instanceof BError) {
             throw (BError) result;
