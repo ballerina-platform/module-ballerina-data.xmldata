@@ -60,22 +60,21 @@ public class BallerinaByteBlockInputStream extends InputStream {
 
     @Override
     public int read() {
-        if (done.get()) {
-            return -1;
-        }
-        if (hasBytesInCurrentChunk()) {
-            return currentChunk[nextChunkIndex++] & 0xFF;
-        }
-        // Need to get a new block from the stream, before reading again.
-        nextChunkIndex = 0;
-        try {
-            if (readNextChunk()) {
-                return read();
+        while (!done.get()) {
+            if (hasBytesInCurrentChunk()) {
+                return currentChunk[nextChunkIndex++] & 0xFF;
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            this.error = DiagnosticLog.error(DiagnosticErrorCode.CAN_NOT_READ_STREAM);
-            return -1;
+            // Need to get a new block from the stream, before reading again.
+            nextChunkIndex = 0;
+            try {
+                if (!readNextChunk()) {
+                    return -1;
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                this.error = DiagnosticLog.error(DiagnosticErrorCode.CAN_NOT_READ_STREAM);
+                return -1;
+            }
         }
         return -1;
     }

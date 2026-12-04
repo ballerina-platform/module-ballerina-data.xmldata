@@ -14,6 +14,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 ### Fixed
 - Fix `parseString` failing with "xml root element is missing" for a document with a DOCTYPE declaration
 - Fix `parseStream` treating a `0xFF` byte as the end of the input
+- Fix `parseStream` failing on a source stream that yields many empty byte arrays
 - Accept a UTF-8 byte order mark at the start of the input in `parseBytes` and `parseStream`
 
 ## [1.7.1] - 2026-10-16
