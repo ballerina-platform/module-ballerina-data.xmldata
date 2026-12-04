@@ -24,6 +24,7 @@ import io.ballerina.tools.diagnostics.DiagnosticSeverity;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -247,4 +248,23 @@ public class CompilerPluginTest {
         Assert.assertEquals(expectedTypeErrors.size(), 4);
     }
 
+    @Test
+    public void testDependentlyTypedCallsInAllContexts() {
+        DiagnosticResult diagnosticResult =
+                CompilerPluginTestUtils.loadPackage("sample_package_15").getCompilation().diagnosticResult();
+        List<Diagnostic> errorDiagnosticsList = diagnosticResult.diagnostics().stream()
+                .filter(r -> r.diagnosticInfo().severity().equals(DiagnosticSeverity.ERROR))
+                .collect(Collectors.toList());
+        // Default value, argument, nested block, return statement and module variable, then a transform argument
+        // of an unsupported type; the valid calls report nothing.
+        List<String> diagnostics = errorDiagnosticsList.stream()
+                .sorted(Comparator.comparingInt(diagnostic -> diagnostic.location().lineRange().startLine().line()))
+                .map(diagnostic -> (diagnostic.location().lineRange().startLine().line() + 1) + ": "
+                        + diagnostic.diagnosticInfo().messageFormat())
+                .toList();
+        String expectedRecord = "invalid type: expected a record type";
+        Assert.assertEquals(diagnostics, List.of("24: " + expectedRecord, "31: " + expectedRecord,
+                "33: " + expectedRecord, "39: " + expectedRecord, "42: " + expectedRecord,
+                "87: " + XmldataDiagnosticCodes.UNSUPPORTED_XPATH_TYPE.getMessage()));
+    }
 }
