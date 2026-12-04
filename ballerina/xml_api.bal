@@ -142,6 +142,7 @@ public isolated function parseString(string s, SourceOptions options = {}, typed
         returns t|Error = @java:Method {'class: "io.ballerina.lib.data.xmldata.xml.Native"} external;
 
 # Converts XML byte[] to record type with projection.
+# The bytes must be UTF-8 encoded; an `encoding` declared in the XML declaration is not used.
 #
 # + s - Source XML  byte[]
 # + options - Options to be used for filtering in the projection
@@ -151,6 +152,7 @@ public isolated function parseBytes(byte[] s, SourceOptions options = {}, typede
         returns t|Error = @java:Method {'class: "io.ballerina.lib.data.xmldata.xml.Native"} external;
 
 # Converts XML byte-block-stream to record type with projection.
+# The bytes must be UTF-8 encoded; an `encoding` declared in the XML declaration is not used.
 #
 # + s - Source XML byte-block-stream
 # + options - Options to be used for filtering in the projection

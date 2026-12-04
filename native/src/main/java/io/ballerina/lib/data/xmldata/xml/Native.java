@@ -31,8 +31,12 @@ import io.ballerina.runtime.api.values.BTypedesc;
 import io.ballerina.runtime.api.values.BXml;
 
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.Reader;
 import java.io.StringReader;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 
 import static io.ballerina.lib.data.xmldata.utils.DataReader.resolveCloseMethod;
 import static io.ballerina.lib.data.xmldata.utils.DataReader.resolveNextMethod;
@@ -46,6 +50,7 @@ public class Native {
 
     public static Object parseAsType(BXml xml, BMap<BString, Object> options, BTypedesc typed) {
         try {
+            XmlTraversal.validateElementDepth(xml);
             return XmlTraversal.traverse(xml, options, typed);
         } catch (Exception e) {
             return DiagnosticLog.createXmlError(e.getMessage());
@@ -61,7 +66,7 @@ public class Native {
 
     public static Object parseBytes(BArray xml, BMap<BString, Object> options, BTypedesc typed) {
         try {
-            return XmlParser.parse(new InputStreamReader(new ByteArrayInputStream(xml.getBytes())), options, typed);
+            return XmlParser.parse(utf8Reader(new ByteArrayInputStream(xml.getBytes())), options, typed);
         } catch (Exception e) {
             return DiagnosticLog.error(DiagnosticErrorCode.XML_PARSE_ERROR, e.getMessage());
         }
@@ -72,7 +77,7 @@ public class Native {
             final BObject iteratorObj = xml.getIteratorObj();
             BallerinaByteBlockInputStream byteBlockSteam = new BallerinaByteBlockInputStream(env,
                     iteratorObj, resolveNextMethod(iteratorObj), resolveCloseMethod(iteratorObj));
-            Object result = XmlParser.parse(new InputStreamReader(byteBlockSteam), options, typed);
+            Object result = XmlParser.parse(utf8Reader(byteBlockSteam), options, typed);
             if (byteBlockSteam.getError() != null) {
                 return byteBlockSteam.getError();
             }
@@ -80,6 +85,13 @@ public class Native {
         } catch (Exception e) {
             return DiagnosticLog.error(DiagnosticErrorCode.XML_PARSE_ERROR, e.getMessage());
         }
+    }
+
+    // Malformed bytes are reported instead of being replaced with U+FFFD.
+    private static Reader utf8Reader(InputStream inputStream) {
+        return new InputStreamReader(inputStream, StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT));
     }
 
     public static Object validate(BXml xml, Object xsd) {
