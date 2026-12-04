@@ -1,6 +1,12 @@
 # Change Log
 This file contains all the notable changes done to the Ballerina XML Data package through the releases.
 
+## [Unreleased]
+
+### Fixed
+- [[#8457] Mark the package as GraalVM compatible](https://github.com/ballerina-platform/ballerina-library/issues/8457)
+- [[#7781] Fix the compiler plugin missing `parseString`, `parseBytes`, `parseStream`, `parseAsType` and `transform` calls outside a top-level variable declaration](https://github.com/ballerina-platform/ballerina-library/issues/7781)
+
 ## [1.7.1] - 2026-10-16
 ### Changed
 

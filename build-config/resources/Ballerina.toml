@@ -12,6 +12,9 @@ distribution = "2201.14.0"
 [data.xmldata]
 export = true
 
+[platform.java25]
+graalvmCompatible = true
+
 [[platform.java25.dependency]]
 groupId = "io.ballerina.lib"
 artifactId = "data.xmldata-native"
@@ -30,4 +33,4 @@ version = "@project.saxonHeVersion@"
 
 [[platform.java25.dependency]]
 path = "./lib/xmlresolver-@project.xmlResolverVersion@.jar"
-version = "@xmlresolver.version@"
+version = "@project.xmlResolverVersion@"
