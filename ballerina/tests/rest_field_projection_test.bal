@@ -295,3 +295,22 @@ function testRootTextSegmentsInStrictMode() {
     record {int b;}|error b = parseAsType(xml `<A>first<b>1</b>second</A>`, {allowDataProjection: false});
     test:assertTrue(b is Error);
 }
+
+@test:Config {groups: ["restProjection"]}
+function testSameNamedAttributesFromDifferentNamespaces() returns error? {
+    string input = string `<A xmlns:p="u1" xmlns:q="u2" p:id="1" q:id="2"/>`;
+    record {}|error a = parseString(input);
+    test:assertEquals(a, {"id": 1});
+    record {}|error b = parseAsType(check xml:fromString(input));
+    test:assertEquals(b, {"id": 1});
+
+    record {string id;}|error c = parseString(input);
+    test:assertEquals(c, {id: "1"});
+    record {string id;}|error d = parseAsType(check xml:fromString(input));
+    test:assertEquals(d, {id: "1"});
+
+    record {}|error e = parseString(input, {allowDataProjection: false});
+    test:assertTrue(e is Error);
+    record {}|error f = parseAsType(check xml:fromString(input), {allowDataProjection: false});
+    test:assertTrue(f is Error);
+}
