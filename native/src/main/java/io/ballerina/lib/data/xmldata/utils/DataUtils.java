@@ -515,6 +515,14 @@ public class DataUtils {
         return typeTag == TypeTags.STRING_TAG || typeTag == TypeTags.ANYDATA_TAG || typeTag == TypeTags.JSON_TAG;
     }
 
+    public static boolean canHoldString(Type type) {
+        if (type.getTag() == TypeTags.UNION_TAG) {
+            return ((UnionType) type).getMemberTypes().stream()
+                    .anyMatch(member -> canHoldString(TypeUtils.getReferredType(member)));
+        }
+        return isStringValueAssignable(type.getTag());
+    }
+
     // A field of such a type gets its value only from the element's text, so an empty element leaves it unset.
     public static boolean isNonNilableScalar(Type type) {
         return switch (type.getTag()) {

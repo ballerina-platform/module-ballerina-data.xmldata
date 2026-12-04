@@ -373,7 +373,7 @@ class XmlParser {
         BString bFieldName = StringUtils.fromString(fieldName);
         Type fieldType = TypeUtils.getReferredType(currentField.getFieldType());
 
-        if (textValue.isCommentInTheMiddle && !DataUtils.isStringValueAssignable(fieldType.getTag())
+        if (textValue.isCommentInTheMiddle && !DataUtils.canHoldString(fieldType)
                 && !DataUtils.isXmlTextType(fieldType)) {
             throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, fieldType, PredefinedTypes.TYPE_STRING);
         }
@@ -1345,7 +1345,7 @@ class XmlParser {
         BString bText = StringUtils.fromString(text);
         Type restType = TypeUtils.getReferredType(xmlParserData.restTypes.peek());
 
-        if (textValue.isCommentInTheMiddle && !DataUtils.isStringValueAssignable(restType.getTag())) {
+        if (textValue.isCommentInTheMiddle && !DataUtils.canHoldString(restType)) {
             throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, restType, PredefinedTypes.TYPE_STRING);
         }
 

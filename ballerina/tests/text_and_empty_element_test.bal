@@ -220,6 +220,29 @@ function testEscapedTextInXmlRest() returns error? {
     test:assertEquals(e, {"#content": xml:createText("a < b"), x: xml `1`});
 }
 
+type NilableStringField record {|
+    string? s;
+|};
+
+type IntOrStringField record {|
+    int|string s;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testTextSplitByCommentInStringUnion() returns error? {
+    NilableStringField a = check parseString("<r><s>a<!--c-->b</s></r>");
+    test:assertEquals(a, {s: "ab"});
+    NilableStringField b = check parseAsType(xml `<r><s>a<!--c-->b</s></r>`);
+    test:assertEquals(b, {s: "ab"});
+
+    record {|string?...;|} c = check parseString("<r><s>a<!--c-->b</s></r>");
+    test:assertEquals(c, {s: "ab"});
+
+    IntOrStringField d = check parseString("<r><s>1<!--c-->2</s></r>");
+    IntOrStringField d2 = check parseAsType(xml `<r><s>1<!--c-->2</s></r>`);
+    test:assertEquals(d, d2);
+}
+
 function describe(anydata|error value) returns string => value is error ? "error: " + value.message() : value.toString();
 
 @test:Config {groups: ["textAndEmpty"]}
