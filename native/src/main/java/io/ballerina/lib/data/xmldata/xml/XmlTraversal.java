@@ -43,6 +43,7 @@ import io.ballerina.runtime.api.types.UnionType;
 import io.ballerina.runtime.api.types.XmlNodeType;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
+import io.ballerina.runtime.api.utils.ValueUtils;
 import io.ballerina.runtime.api.values.BArray;
 import io.ballerina.runtime.api.values.BError;
 import io.ballerina.runtime.api.values.BMap;
@@ -234,6 +235,17 @@ class XmlTraversal {
             return analyzerData.currentNode;
         }
 
+        private static Object convertText(BXml xml, Type type) {
+            if (TypeUtils.getReferredType(type).getTag() == TypeTags.XML_TAG) {
+                Object result = ValueUtils.convert(ValueCreator.createXmlText(xml.getTextValue()), type);
+                if (result instanceof BError error) {
+                    throw error;
+                }
+                return result;
+            }
+            return DataUtils.convertStringToExpType(StringUtils.fromString(xml.getTextValue()), type);
+        }
+
         @SuppressWarnings("unchecked")
         private void convertXml(BXml xml, int typeTag, XmlAnalyzerData analyzerData) {
             Field currentField = analyzerData.currentField;
@@ -322,7 +334,7 @@ class XmlTraversal {
 
         private Object convertXmlValue(BXml xml, boolean isText, Type type) {
             if (isText) {
-                return DataUtils.convertStringToExpType(StringUtils.fromString(xml.getTextValue()), type);
+                return convertText(xml, type);
             }
             if (DataUtils.isXmlTextType(type) && xml.getNodeType() == XmlNodeType.ELEMENT) {
                 return getElementText((BXmlItem) xml, type);
