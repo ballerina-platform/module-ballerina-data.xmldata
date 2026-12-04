@@ -213,3 +213,62 @@ function testRestReviewRegressions() returns error? {
     DeclaredFieldWithStringRest|error g = parseString("<R><description>Hello</description><x>1</x></R>");
     test:assertEquals(g, {description: "Hello", "x": "1"});
 }
+
+@test:Config {groups: ["restProjection"]}
+function testProjectedElementWithRepeatedName() {
+    record {|int...;|}|error a = parseString("<A><n><m>1</m></n><n>2</n></A>");
+    test:assertEquals(a, {"n": 2});
+    record {|int...;|}|error b = parseAsType(xml `<A><n><m>1</m></n><n>2</n></A>`);
+    test:assertEquals(b, {"n": 2});
+
+    record {|int[]...;|}|error c = parseString("<A><n><m>1</m></n><n>2</n></A>");
+    test:assertEquals(c, {"n": [2]});
+    record {|int[]...;|}|error d = parseAsType(xml `<A><n><m>1</m></n><n>2</n></A>`);
+    test:assertEquals(d, {"n": [2]});
+
+    record {|int...;|}|error e = parseString("<A><n>1</n><n><m>1</m></n></A>");
+    test:assertEquals(e, {"n": 1});
+    record {|int...;|}|error f = parseAsType(xml `<A><n>1</n><n><m>1</m></n></A>`);
+    test:assertEquals(f, {"n": 1});
+
+    record {|int...;|}|error g = parseString("<A><n>1</n><n>5<m>1</m></n></A>");
+    test:assertEquals(g, {"n": 1});
+    record {|int...;|}|error h = parseAsType(xml `<A><n>1</n><n>5<m>1</m></n></A>`);
+    test:assertEquals(h, {"n": 1});
+
+    record {|int...;|}|error i = parseString("<A><n><m>1</m></n><k>3</k><n>2</n></A>");
+    test:assertEquals(i, {"k": 3, "n": 2});
+    record {|int...;|}|error j = parseAsType(xml `<A><n><m>1</m></n><k>3</k><n>2</n></A>`);
+    test:assertEquals(j, {"k": 3, "n": 2});
+}
+
+@test:Config {groups: ["restProjection"]}
+function testRepeatedSimpleRestElementStillFails() {
+    string expectedSuffix = "value for the field 'n' found 'array' value";
+    foreach string input in ["<A><n>1</n><n>2</n></A>", "<A><n>1</n><n/></A>", "<A><n>1</n><n>x</n></A>"] {
+        record {|int...;|}|error a = parseString(input);
+        test:assertTrue(a is Error, input);
+        test:assertTrue((<error>a).message().endsWith(expectedSuffix), (<error>a).message());
+
+        record {|int...;|}|error b = parseString(input, {allowDataProjection: false});
+        test:assertTrue(b is Error, input);
+    }
+}
+
+@test:Config {groups: ["restProjection"]}
+function testTextOfProjectedElementInArrayRest() {
+    record {|int[]...;|}|error a = parseString("<A><n>5<m>1</m></n></A>");
+    test:assertEquals(a, {});
+    record {|int[]...;|}|error b = parseAsType(xml `<A><n>5<m>1</m></n></A>`);
+    test:assertEquals(b, {});
+
+    record {|int[]...;|}|error c = parseString("<A><n>1</n><n>2<m/></n></A>");
+    test:assertEquals(c, {"n": [1]});
+    record {|int[]...;|}|error d = parseAsType(xml `<A><n>1</n><n>2<m/></n></A>`);
+    test:assertEquals(d, {"n": [1]});
+
+    record {|int[]...;|}|error e = parseString("<A><n>1</n><n>2<m/></n><n>3</n></A>");
+    test:assertEquals(e, {"n": [1, 3]});
+    record {|int[]...;|}|error f = parseAsType(xml `<A><n>1</n><n>2<m/></n><n>3</n></A>`);
+    test:assertEquals(f, {"n": [1, 3]});
+}

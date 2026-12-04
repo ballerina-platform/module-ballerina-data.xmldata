@@ -98,7 +98,12 @@ class XmlParser {
         xmlInputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
     }
 
+    private static final Object NO_REST_VALUE = new Object();
+
     private DepthTrackingStreamReader xmlStreamReader;
+    private Object restValueBeforeElement = NO_REST_VALUE;
+    private long restArrayLengthBeforeElement;
+    private BString pendingRepeatedRestField;
     public static final String PARSE_ERROR = DiagnosticLog.PARSE_ERROR;
     public static final String PARSE_ERROR_PREFIX = DiagnosticLog.PARSE_ERROR_PREFIX;
 
@@ -1004,9 +1009,7 @@ class XmlParser {
                         restType);
             }
             BString parentFieldName = StringUtils.fromString(lastElement.getLocalPart());
-            if (!(xmlParserData.currentNode.get(parentFieldName) instanceof BArray bArray) || bArray.getLength() == 0) {
-                xmlParserData.currentNode.remove(parentFieldName);
-            }
+            restoreRestValue(parentFieldName, xmlParserData.currentNode);
             skipToEndOfParent();
             return parentFieldName;
         }
@@ -1042,8 +1045,17 @@ class XmlParser {
             return currentFieldName;
         }
 
-        if (!xmlParserData.siblings.contains(elemQName)) {
-            xmlParserData.siblings.put(elemQName, false);
+        if (DataUtils.isSimpleValueType(restType)) {
+            saveRestValue(currentFieldName, xmlParserData.currentNode);
+        }
+
+        // A projected-out element leaves its name in the siblings without a value.
+        if (!xmlParserData.siblings.contains(elemQName) || !xmlParserData.currentNode.containsKey(currentFieldName)) {
+            if (xmlParserData.siblings.contains(elemQName)) {
+                reopenSibling(elemQName, xmlParserData);
+            } else {
+                xmlParserData.siblings.put(elemQName, false);
+            }
             if (DataUtils.isSimpleType(restType) && restType.isNilable()) {
                 xmlParserData.currentNode.put(currentFieldName, null);
             } else if (restType.getTag() == TypeTags.ARRAY_TAG) {
@@ -1068,6 +1080,12 @@ class XmlParser {
         }
 
         if (!DataUtils.isArrayValueAssignable(restType.getTag())) {
+            if (xmlParserData.allowDataProjection && DataUtils.isSimpleValueType(restType)) {
+                // The repeat is an error only if the element is not projected out for having child elements.
+                pendingRepeatedRestField = currentFieldName;
+                reopenSibling(elemQName, xmlParserData);
+                return currentFieldName;
+            }
             throw DiagnosticLog.error(
                     DiagnosticErrorCode.FOUND_ARRAY_FOR_NON_ARRAY_TYPE, restType, elemQName.getLocalPart());
         }
@@ -1077,6 +1095,23 @@ class XmlParser {
         xmlParserData.currentNode.put(currentFieldName, tempArray);
         reopenSibling(elemQName, xmlParserData);
         return currentFieldName;
+    }
+
+    private void saveRestValue(BString fieldName, BMap<BString, Object> node) {
+        restValueBeforeElement = node.containsKey(fieldName) ? node.get(fieldName) : NO_REST_VALUE;
+        restArrayLengthBeforeElement = restValueBeforeElement instanceof BArray bArray ? bArray.getLength() : 0;
+    }
+
+    private void restoreRestValue(BString fieldName, BMap<BString, Object> node) {
+        pendingRepeatedRestField = null;
+        if (restValueBeforeElement == NO_REST_VALUE) {
+            node.remove(fieldName);
+            return;
+        }
+        if (restValueBeforeElement instanceof BArray bArray) {
+            bArray.setLength(restArrayLengthBeforeElement);
+        }
+        node.put(fieldName, restValueBeforeElement);
     }
 
     // Moves a repeated element to the end of the siblings, so that its children are read as its own.
@@ -1098,6 +1133,10 @@ class XmlParser {
 
     @SuppressWarnings("unchecked")
     private boolean endElementRest(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData) {
+        if (pendingRepeatedRestField != null) {
+            throw DiagnosticLog.error(DiagnosticErrorCode.FOUND_ARRAY_FOR_NON_ARRAY_TYPE,
+                    TypeUtils.getReferredType(xmlParserData.restTypes.peek()), pendingRepeatedRestField.getValue());
+        }
         QualifiedName elemQName = getElementName(xmlStreamReader, xmlParserData.useSemanticEquality);
         if (xmlParserData.siblings.contains(elemQName) && !xmlParserData.siblings.get(elemQName)) {
             xmlParserData.siblings.put(elemQName, true);
@@ -1164,7 +1203,7 @@ class XmlParser {
             text = textValue.text;
         }
 
-        if (text.strip().isBlank()) {
+        if (text.strip().isBlank() || pendingRepeatedRestField != null) {
             return;
         }
 
