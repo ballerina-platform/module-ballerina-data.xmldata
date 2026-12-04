@@ -199,6 +199,20 @@ function testNestedRecordWithRecordRestField() {
     test:assertEquals(a, {n: {"x": {b: 1}}, d: 1});
 }
 
+type SelfNamedRestMember record {|
+    int x;
+|};
+
+type SelfNamedRecordRest record {|
+    SelfNamedRestMember...;
+|};
+
+@test:Config {groups: ["elementTracking"]}
+function testRecordRestMemberWithChildOfSameName() {
+    SelfNamedRecordRest|error a = parseString("<R><x><x>1</x></x><y><x>2</x></y></R>");
+    test:assertEquals(a, {"x": {x: 1}, "y": {x: 2}});
+}
+
 type OpenWithStringField record {
     string a;
 };
