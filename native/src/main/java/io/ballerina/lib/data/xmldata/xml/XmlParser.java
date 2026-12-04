@@ -121,7 +121,7 @@ class XmlParser {
     public static Object parse(Reader reader, BMap<BString, Object> options, Type type) {
         try {
             XmlParserData xmlParserData = new XmlParserData();
-            if (DataUtils.isContainsUnionType(type)) {
+            if (DataUtils.requiresXmlTree(type)) {
                 String xmlStr = DataUtils.generateStringFromXmlReader(reader);
                 BXml xmlValue = XmlUtils.parse(xmlStr);
                 return XmlTraversal.traverse(xmlValue, options, type);
