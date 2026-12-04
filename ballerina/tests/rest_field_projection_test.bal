@@ -287,3 +287,11 @@ function testRepeatedEmptyElementInNilableRest() {
         test:assertFail(e.message());
     }
 }
+
+@test:Config {groups: ["restProjection"]}
+function testRootTextSegmentsInStrictMode() {
+    record {int b;}|error a = parseString("<A>first<b>1</b>second</A>", {allowDataProjection: false});
+    test:assertTrue(a is Error);
+    record {int b;}|error b = parseAsType(xml `<A>first<b>1</b>second</A>`, {allowDataProjection: false});
+    test:assertTrue(b is Error);
+}
