@@ -207,9 +207,8 @@ class XmlParser {
         switch (next) {
             case START_ELEMENT -> readElement(xmlStreamReader, xmlParserData);
             case END_ELEMENT -> endElement(xmlStreamReader, xmlParserData);
-            case CDATA -> readText(xmlStreamReader, true, xmlParserData);
-            case CHARACTERS -> {
-                readText(xmlStreamReader, false, xmlParserData);
+            case CHARACTERS, CDATA -> {
+                readText(xmlStreamReader, xmlParserData);
                 return true;
             }
             case END_DOCUMENT -> buildDocument(xmlParserData);
@@ -280,17 +279,10 @@ class XmlParser {
     }
 
     @SuppressWarnings("unchecked")
-    private void readText(XMLStreamReader xmlStreamReader,
-                          boolean isCData, XmlParserData xmlParserData) throws XMLStreamException {
+    private void readText(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData) throws XMLStreamException {
         Field currentField = xmlParserData.currentField;
-        TextValue textValue = new TextValue();
-        String text;
-        if (isCData) {
-            text = xmlStreamReader.getText();
-        } else {
-            handleTruncatedCharacters(xmlStreamReader, textValue);
-            text = textValue.text;
-        }
+        TextValue textValue = readJoinedText(xmlStreamReader);
+        String text = textValue.text;
 
         if (text.strip().isBlank()) {
             return;
@@ -398,17 +390,45 @@ class XmlParser {
         }
     }
 
-    private void handleTruncatedCharacters(XMLStreamReader xmlStreamReader, TextValue textValue)
-            throws XMLStreamException {
-        StringBuilder textBuilder = new StringBuilder();
-        while (xmlStreamReader.getEventType() == CHARACTERS) {
-            textBuilder.append(xmlStreamReader.getText());
-            if (xmlStreamReader.next() == COMMENT) {
-                textValue.isCommentInTheMiddle = true;
-                xmlStreamReader.next();
+    // Reads the text up to the next element boundary. Comments and processing instructions split it into runs;
+    // as in parseAsType, blank runs are dropped when there are several. Leaves the reader on the next event.
+    private static TextValue readJoinedText(XMLStreamReader xmlStreamReader) throws XMLStreamException {
+        List<String> runs = new ArrayList<>();
+        StringBuilder run = new StringBuilder();
+        int event = xmlStreamReader.getEventType();
+        while (true) {
+            if (event == CHARACTERS || event == CDATA) {
+                run.append(xmlStreamReader.getText());
+            } else if (event == COMMENT || event == PROCESSING_INSTRUCTION) {
+                if (!run.isEmpty()) {
+                    runs.add(run.toString());
+                    run.setLength(0);
+                }
+            } else {
+                break;
+            }
+            event = xmlStreamReader.next();
+        }
+        if (!run.isEmpty()) {
+            runs.add(run.toString());
+        }
+
+        TextValue textValue = new TextValue();
+        if (runs.size() == 1) {
+            textValue.text = runs.get(0);
+            return textValue;
+        }
+        StringBuilder text = new StringBuilder();
+        int nonBlankRuns = 0;
+        for (String textRun : runs) {
+            if (!textRun.isBlank()) {
+                text.append(textRun);
+                nonBlankRuns++;
             }
         }
-        textValue.text = textBuilder.toString();
+        textValue.text = text.toString();
+        textValue.isCommentInTheMiddle = nonBlankRuns > 1;
+        return textValue;
     }
 
     @SuppressWarnings("unchecked")
@@ -888,9 +908,8 @@ class XmlParser {
                 switch (next) {
                     case START_ELEMENT -> currentFieldName = readElementRest(xmlStreamReader, xmlParserData);
                     case END_ELEMENT -> isRestExit = endElementRest(xmlStreamReader, xmlParserData);
-                    case CDATA -> readTextRest(xmlStreamReader, currentFieldName, true, xmlParserData);
-                    case CHARACTERS -> {
-                        readTextRest(xmlStreamReader, currentFieldName, false, xmlParserData);
+                    case CHARACTERS, CDATA -> {
+                        readTextRest(xmlStreamReader, currentFieldName, xmlParserData);
                         readNext = true;
                     }
                 }
@@ -1078,16 +1097,9 @@ class XmlParser {
 
     private void readTextRest(XMLStreamReader xmlStreamReader,
                               BString currentFieldName,
-                              boolean isCData,
                               XmlParserData xmlParserData) throws XMLStreamException {
-        TextValue textValue = new TextValue();
-        String text;
-        if (isCData) {
-            text = xmlStreamReader.getText();
-        } else {
-            handleTruncatedCharacters(xmlStreamReader, textValue);
-            text = textValue.text;
-        }
+        TextValue textValue = readJoinedText(xmlStreamReader);
+        String text = textValue.text;
 
         if (text.strip().isBlank()) {
             return;
