@@ -216,3 +216,14 @@ function testUtf8ByteOrderMark() {
     SingleValue|error b = parseStream([input].toStream());
     test:assertEquals(b, {v: "x"});
 }
+
+@test:Config {groups: ["inputRobustness"]}
+function testParseStreamManyEmptyBlocks() {
+    byte[][] blocks = [];
+    foreach int _ in 0 ..< 100000 {
+        blocks.push([]);
+    }
+    blocks.push("<r><v>x</v></r>".toBytes());
+    SingleValue|error a = parseStream(blocks.toStream());
+    test:assertEquals(a, {v: "x"});
+}
