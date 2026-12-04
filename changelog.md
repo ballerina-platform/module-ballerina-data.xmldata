@@ -10,7 +10,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9929] Fix `parseString` and `parseAsType` disagreeing on a zero-length array union member](https://github.com/ballerina-platform/ballerina-library/issues/9929)
 
 ### Changed
-- All elements of a union-typed field now take the first member, in declared order, that holds every one of them, in both `parseString` and `parseAsType`; if none does, the conversion fails. A member that would drop elements, such as `int[0]` or a closed array shorter than the element count, is used only when no other member fits and data projection is allowed. A single element for `int[]|string` is now read as `[100]`, not `"100"`. To see every element of such a field, `parseString` and `parseStream` now read a record with a union of an array and another member, or with a closed-array or tuple member, into an XML tree before converting it, as they already did for unions with record members
+- All elements of a union-typed field now take the first member, in declared order, that holds every one of them, in both `parseString` and `parseAsType`; if none does, the conversion fails. A member that would drop elements, such as `int[0]` or a closed array shorter than the element count, is used only when no other member fits and data projection is allowed. `parseString` now reads a single element for `int[]|string` as `[100]`, not `"100"`, as `parseAsType` already did. To see every element of such a field, `parseString` and `parseStream` now read a record with a union of an array and another member, or with a closed-array or tuple member, into an XML tree before converting it, as they already did for unions with record members
 
 ## [1.7.1] - 2026-10-16
 ### Changed
