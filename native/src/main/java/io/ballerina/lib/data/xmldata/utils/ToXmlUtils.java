@@ -192,7 +192,7 @@ public class ToXmlUtils {
                 ElementInfo elementInfo = elementInfoRelatedFieldNames.get(recordKey);
                 boolean isSequenceField = sequenceFieldNames.contains(recordKey);
 
-                if (jsonKey.startsWith(attributePrefix)) {
+                if (jsonKey.startsWith(attributePrefix) || k.getValue().equals(Constants.ELEMENT_NAME_KEY)) {
                     continue;
                 }
 
@@ -326,7 +326,10 @@ public class ToXmlUtils {
                     continue;
                 }
                 String arrayEntryTagKey = Constants.EMPTY_STRING;
-                if (keyObj instanceof BString key) {
+                if (i instanceof BMap<?, ?> member
+                        && member.get(StringUtils.fromString(Constants.ELEMENT_NAME_KEY)) instanceof BString name) {
+                    arrayEntryTagKey = name.getValue();
+                } else if (keyObj instanceof BString key) {
                     arrayEntryTagKey = key.getValue();
                 } else if (!options.get(Constants.ARRAY_ENTRY_TAG).toString().isEmpty()) {
                     arrayEntryTagKey = options.get(Constants.ARRAY_ENTRY_TAG).toString();
@@ -386,6 +389,9 @@ public class ToXmlUtils {
 
         for (Object key : jMap.getKeys()) {
             String jsonKey = key.toString();
+            if (jsonKey.equals(Constants.ELEMENT_NAME_KEY)) {
+                continue;
+            }
             Object value = jMap.get(key);
             boolean isKeyContainsPrefix = jsonKey.contains(Constants.COLON);
             BMap<BString, BString> namespacesMap = getNamespacesMap(value, options, parentNamespaces);
