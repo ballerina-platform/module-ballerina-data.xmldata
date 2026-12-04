@@ -170,6 +170,30 @@ function testXmlFieldInParseString() returns error? {
     test:assertEquals(c.x, xml `<x><a>&lt;</a></x>`);
 }
 
+type TextInUnionRest record {|
+    (int|xml)...;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testEscapedTextInXmlRest() returns error? {
+    foreach string input in ["<r>a &lt; b &amp; c</r>", "<r><![CDATA[<b>x</b>]]></r>"] {
+        xml expected = xml:createText((check xml:fromString(input)).data());
+
+        XmlRest a = check parseString(input);
+        test:assertEquals(a, {"#content": expected}, input);
+        XmlRest b = check parseAsType(check xml:fromString(input));
+        test:assertEquals(b, {"#content": expected}, input);
+
+        TextInUnionRest c = check parseString(input);
+        test:assertEquals(c, {"#content": expected}, input);
+        TextInUnionRest d = check parseAsType(check xml:fromString(input));
+        test:assertEquals(d, {"#content": expected}, input);
+    }
+
+    XmlRest e = check parseString("<r>a &lt; b<x>1</x></r>");
+    test:assertEquals(e, {"#content": xml:createText("a < b"), x: xml `1`});
+}
+
 function describe(anydata|error value) returns string => value is error ? "error: " + value.message() : value.toString();
 
 @test:Config {groups: ["textAndEmpty"]}
