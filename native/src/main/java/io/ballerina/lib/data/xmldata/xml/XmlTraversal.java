@@ -608,8 +608,10 @@ class XmlTraversal {
             Type type = memberType.getTag() == TypeTags.ARRAY_TAG
                     ? TypeUtils.getReferredType(((ArrayType) memberType).getElementType()) : memberType;
             return switch (type.getTag()) {
-                case TypeTags.RECORD_TYPE_TAG, TypeTags.MAP_TAG, TypeTags.ANYDATA_TAG, TypeTags.JSON_TAG,
-                     TypeTags.UNION_TAG -> true;
+                case TypeTags.RECORD_TYPE_TAG, TypeTags.MAP_TAG, TypeTags.ANYDATA_TAG, TypeTags.JSON_TAG -> true;
+                case TypeTags.UNION_TAG -> ((UnionType) type).getMemberTypes().stream()
+                        .map(TypeUtils::getReferredType)
+                        .anyMatch(member -> member.getTag() != TypeTags.ERROR_TAG && canHoldChildElements(member));
                 default -> TypeTags.isXMLTypeTag(type.getTag());
             };
         }

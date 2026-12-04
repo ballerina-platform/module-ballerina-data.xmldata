@@ -206,3 +206,14 @@ function testArrayOrScalarRestAndMapUnionsKeepStreaming() returns error? {
     ArrayOrStringMap|error c = parseString("<r><m><a>1</a></m></r>");
     test:assertEquals(c, {m: {a: "1"}});
 }
+
+type ScalarUnionArrayOrRecord record {|
+    (int|string)[]|Inner a;
+    int b?;
+|};
+
+@test:Config {groups: ["unionSemantics"]}
+function testArrayOfScalarUnionDoesNotTakeChildElements() returns error? {
+    check assertBoth("<r><a><b>5</b></a></r>", ScalarUnionArrayOrRecord, "{\"a\":{\"b\":5}}");
+    check assertBoth("<r><a>1</a><a>x</a></r>", ScalarUnionArrayOrRecord, "{\"a\":[1,\"x\"]}");
+}
