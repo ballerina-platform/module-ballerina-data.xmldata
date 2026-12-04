@@ -211,8 +211,8 @@ class XmlTraversal {
                         if (!(value instanceof BArray) && memberType.getTag() == TypeTags.ARRAY_TAG) {
                             continue;
                         }
-                        convertedValue = isText ? DataUtils.convertStringToExpType(StringUtils.fromString(xml.
-                                toString()), memberType) : xml.copy(new HashMap<>());
+                        convertedValue = isText ? DataUtils.convertStringToExpType(
+                                StringUtils.fromString(xml.getTextValue()), memberType) : xml.copy(new HashMap<>());
                         fieldType = memberType;
                         break;
                     } catch (Exception ex) {
@@ -224,8 +224,8 @@ class XmlTraversal {
                     throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, fieldType);
                 }
             } else {
-                convertedValue = isText ? DataUtils.convertStringToExpType(StringUtils.fromString(xml.toString()),
-                        fieldType) : xml.copy(new HashMap<>());
+                convertedValue = isText ? DataUtils.convertStringToExpType(
+                        StringUtils.fromString(xml.getTextValue()), fieldType) : xml.copy(new HashMap<>());
             }
 
             if (value instanceof BArray) {

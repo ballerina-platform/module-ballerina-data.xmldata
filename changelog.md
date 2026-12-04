@@ -12,6 +12,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9928] Fix the error in `parseString` for a rest element that follows a record-typed field](https://github.com/ballerina-platform/ballerina-library/issues/9928)
 - [[#9635] Fix `parseString` failing with `'null'` for a recursive record type](https://github.com/ballerina-platform/ballerina-library/issues/9635)
 - [[#9504] Fix `parseString` dropping text split by comments, processing instructions or CDATA sections](https://github.com/ballerina-platform/ballerina-library/issues/9504)
+- [[#10002] Fix `parseAsType` returning escaped text for string fields](https://github.com/ballerina-platform/ballerina-library/issues/10002)
 
 ## [1.7.1] - 2026-10-16
 ### Changed
