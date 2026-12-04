@@ -41,6 +41,7 @@ import io.ballerina.runtime.api.types.UnionType;
 import io.ballerina.runtime.api.types.XmlNodeType;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
+import io.ballerina.runtime.api.utils.ValueUtils;
 import io.ballerina.runtime.api.values.BArray;
 import io.ballerina.runtime.api.values.BError;
 import io.ballerina.runtime.api.values.BMap;
@@ -170,6 +171,17 @@ class XmlTraversal {
             return analyzerData.currentNode;
         }
 
+        private static Object convertText(BXml xml, Type type) {
+            if (TypeUtils.getReferredType(type).getTag() == TypeTags.XML_TAG) {
+                Object result = ValueUtils.convert(ValueCreator.createXmlText(xml.getTextValue()), type);
+                if (result instanceof BError error) {
+                    throw error;
+                }
+                return result;
+            }
+            return DataUtils.convertStringToExpType(StringUtils.fromString(xml.getTextValue()), type);
+        }
+
         @SuppressWarnings("unchecked")
         private void convertXml(BXml xml, int typeTag, XmlAnalyzerData analyzerData) {
             Field currentField = analyzerData.currentField;
@@ -211,8 +223,7 @@ class XmlTraversal {
                         if (!(value instanceof BArray) && memberType.getTag() == TypeTags.ARRAY_TAG) {
                             continue;
                         }
-                        convertedValue = isText ? DataUtils.convertStringToExpType(StringUtils.fromString(xml.
-                                toString()), memberType) : xml.copy(new HashMap<>());
+                        convertedValue = isText ? convertText(xml, memberType) : xml.copy(new HashMap<>());
                         fieldType = memberType;
                         break;
                     } catch (Exception ex) {
@@ -224,8 +235,7 @@ class XmlTraversal {
                     throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, fieldType);
                 }
             } else {
-                convertedValue = isText ? DataUtils.convertStringToExpType(StringUtils.fromString(xml.toString()),
-                        fieldType) : xml.copy(new HashMap<>());
+                convertedValue = isText ? convertText(xml, fieldType) : xml.copy(new HashMap<>());
             }
 
             if (value instanceof BArray) {
@@ -875,7 +885,7 @@ class XmlTraversal {
                     }
                 } else {
                     Field currentField = analyzerData.currentField;
-                    if (currentField != null && DataUtils.isNonNilablePrimitive(type.getTag())
+                    if (currentField != null && DataUtils.isNonNilableScalar(type)
                             && !SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.OPTIONAL)) {
                         throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE,
                                 currentField.getFieldName(), currentField.getFieldType());
