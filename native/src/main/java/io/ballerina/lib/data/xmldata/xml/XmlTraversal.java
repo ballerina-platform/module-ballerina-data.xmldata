@@ -267,7 +267,6 @@ class XmlTraversal {
                 return;
             }
             if (fieldType.getTag() == TypeTags.UNION_TAG) {
-                XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
                 for (Type memberType: ((UnionType) fieldType).getMemberTypes()) {
                     try {
                         if (!(value instanceof BArray) && memberType.getTag() == TypeTags.ARRAY_TAG) {
@@ -277,7 +276,6 @@ class XmlTraversal {
                         fieldType = memberType;
                         break;
                     } catch (Exception ex) {
-                        analyzerData.resetFrom(clonedAnalyzerData);
                         // ignore
                     }
                 }
