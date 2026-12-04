@@ -510,9 +510,7 @@ class XmlTraversal {
             BString bFieldName = StringUtils.fromString(fieldName);
             boolean wasPresent = mapValue.containsKey(bFieldName);
             Object previousValue = mapValue.get(bFieldName);
-            Map<String, Integer> indexes =
-                    analyzerData.arrayIndexes.isEmpty() ? null : analyzerData.arrayIndexes.peek();
-            Integer previousIndex = indexes == null ? null : indexes.get(fieldName);
+            long previousLength = previousValue instanceof BArray array ? array.getLength() : -1;
             for (Type memberType: ((UnionType) currentFieldType).getMemberTypes()) {
                 memberType = TypeUtils.getReferredType(memberType);
                 try {
@@ -524,21 +522,23 @@ class XmlTraversal {
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
                     if (wasPresent) {
+                        removeElementsAddedTo(previousValue, previousLength);
                         mapValue.put(bFieldName, previousValue);
                     } else {
                         mapValue.remove(bFieldName);
                     }
-                    // The index map is shared with the snapshot, so a failed member's increment is undone here.
-                    if (indexes != null) {
-                        if (previousIndex == null) {
-                            indexes.remove(fieldName);
-                        } else {
-                            indexes.put(fieldName, previousIndex);
-                        }
-                    }
                 }
             }
             throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, currentFieldType);
+        }
+
+        // A failed member may already have added its element to the array read for earlier elements.
+        private static void removeElementsAddedTo(Object value, long previousLength) {
+            if (value instanceof BArray array && array.getLength() > previousLength
+                    && ((ArrayType) TypeUtils.getReferredType(array.getType())).getState()
+                    == ArrayType.ArrayState.OPEN) {
+                array.setLength(previousLength);
+            }
         }
 
         private void convertToArrayType(BXmlItem xmlItem, Field field, BMap<BString, Object> mapValue,

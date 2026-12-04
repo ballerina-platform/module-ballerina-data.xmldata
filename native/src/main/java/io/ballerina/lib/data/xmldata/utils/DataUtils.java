@@ -64,6 +64,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.Stack;
+import java.util.function.UnaryOperator;
 
 import javax.xml.namespace.QName;
 
@@ -1852,11 +1853,13 @@ public class DataUtils {
             XmlAnalyzerData data = new XmlAnalyzerData();
             data.currentNode = analyzerData.currentNode;
             data.nodesStack = (Stack<Object>) analyzerData.nodesStack.clone();
-            data.fieldHierarchy = (Stack<QualifiedNameMap<Field>>) analyzerData.fieldHierarchy.clone();
-            data.visitedFieldHierarchy = (Stack<QualifiedNameMap<Field>>) analyzerData.visitedFieldHierarchy.clone();
-            data.attributeHierarchy = (Stack<QualifiedNameMap<Field>>) analyzerData.attributeHierarchy.clone();
+            data.fieldHierarchy = cloneWithCopiedTop(analyzerData.fieldHierarchy, XmlAnalyzerData::copyFieldMap);
+            data.visitedFieldHierarchy =
+                    cloneWithCopiedTop(analyzerData.visitedFieldHierarchy, XmlAnalyzerData::copyFieldMap);
+            data.attributeHierarchy =
+                    cloneWithCopiedTop(analyzerData.attributeHierarchy, XmlAnalyzerData::copyFieldMap);
             data.restTypes = (Stack<Type>) analyzerData.restTypes.clone();
-            data.arrayIndexes = (Stack<HashMap<String, Integer>>) analyzerData.arrayIndexes.clone();
+            data.arrayIndexes = cloneWithCopiedTop(analyzerData.arrayIndexes, HashMap::new);
             data.rootRecord = analyzerData.rootRecord;
             data.currentField = analyzerData.currentField;
             data.attributePrefix = analyzerData.attributePrefix;
@@ -1870,6 +1873,21 @@ public class DataUtils {
             data.recordTypeStack.addAll(analyzerData.recordTypeStack);
 
             return data;
+        }
+
+        // A conversion attempt changes only the maps of the record it is in and the frames it pushes, so copying the
+        // top map of each stack is enough to undo it.
+        @SuppressWarnings("unchecked")
+        private static <T> Stack<T> cloneWithCopiedTop(Stack<T> stack, UnaryOperator<T> copier) {
+            Stack<T> clone = (Stack<T>) stack.clone();
+            if (!clone.isEmpty()) {
+                clone.set(clone.size() - 1, copier.apply(clone.peek()));
+            }
+            return clone;
+        }
+
+        private static QualifiedNameMap<Field> copyFieldMap(QualifiedNameMap<Field> fieldMap) {
+            return new QualifiedNameMap<>(new LinkedHashMap<>(fieldMap.getMembers()));
         }
 
         // Restores a fresh copy of the snapshot, so that a later failed attempt cannot change the snapshot itself.

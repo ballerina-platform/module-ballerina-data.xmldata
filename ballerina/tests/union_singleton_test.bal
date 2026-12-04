@@ -74,3 +74,28 @@ function testThreeMemberUnionWithTwoFailingRecords() {
     ThreeMemberUnionHolder|error b = parseString("<r><p>none</p><q>1</q></r>");
     test:assertEquals(b, {p: "none", q: 1});
 }
+
+type ClosedInner record {|
+    string name;
+|};
+
+type RecordOrJsonArray record {|
+    ClosedInner[]|json[] B;
+|};
+
+type SingletonFirstHolder record {|
+    "none"|ClosedInner p;
+    int name;
+|};
+
+@test:Config {groups: ["unionSingleton"]}
+function testFailedUnionMemberDoesNotLeakState() returns error? {
+    // The second element fits only json[]; until both elements are converted to one member, this is an error
+    // rather than an array that holds a half-built ClosedInner.
+    RecordOrJsonArray|error a = parseAsType(xml `<A><B><name>a</name></B><B><x>1</x></B></A>`);
+    test:assertTrue(a is Error);
+    test:assertTrue((<error>a).message().startsWith("field 'B' cannot be converted into the type"));
+
+    SingletonFirstHolder b = check parseAsType(xml `<r><p><name>A</name></p><name>5</name></r>`);
+    test:assertEquals(b, {p: {name: "A"}, name: 5});
+}
