@@ -4,7 +4,8 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 ## [Unreleased]
 
 ### Changed
-- [[#9909] Reject malformed UTF-8 in `parseBytes` and `parseStream` instead of replacing it with U+FFFD; input must be UTF-8 and a declared `encoding` is not used](https://github.com/ballerina-platform/ballerina-library/issues/9909)
+- [[#10007] Read `parseBytes` and `parseStream` input in the encoding given by its byte order mark or XML declaration, such as UTF-16 or ISO-8859-1, instead of always as UTF-8. A document that declares a single-byte encoding but holds UTF-8 bytes is now read in the declared encoding, and an encoding name that is not supported returns an error](https://github.com/ballerina-platform/ballerina-library/issues/10007)
+- [[#9909] Reject malformed UTF-8 in `parseBytes` and `parseStream` instead of replacing it with U+FFFD](https://github.com/ballerina-platform/ballerina-library/issues/9909)
 - [[#9742] Reject the noncharacters U+FFFE and U+FFFF, which XML 1.0 excludes](https://github.com/ballerina-platform/ballerina-library/issues/9742)
 - [[#9775] Limit the characters that entity references and attribute defaults add to a document to 10 million or ten times the input, whichever is larger](https://github.com/ballerina-platform/ballerina-library/issues/9775)
 - [[#9643] Apply the element-depth limit of 1000 to `parseAsType`, as `parseString` does](https://github.com/ballerina-platform/ballerina-library/issues/9643)
