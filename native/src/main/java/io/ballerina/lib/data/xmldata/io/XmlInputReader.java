@@ -30,10 +30,8 @@ import java.nio.charset.CharacterCodingException;
  */
 public class XmlInputReader extends FilterReader {
 
-    private static final char BYTE_ORDER_MARK = '\uFEFF';
     private static final String INVALID_ENCODING = "Invalid byte sequence for the UTF-8 encoding";
     private long charactersRead = 0;
-    private boolean atStart = true;
 
     public XmlInputReader(Reader reader) {
         super(reader);
@@ -46,12 +44,6 @@ public class XmlInputReader extends FilterReader {
             character = super.read();
         } catch (CharacterCodingException e) {
             throw new IOException(INVALID_ENCODING, e);
-        }
-        if (atStart) {
-            atStart = false;
-            if (character == BYTE_ORDER_MARK) {
-                return read();
-            }
         }
         if (character != -1) {
             validate((char) character);
@@ -67,16 +59,6 @@ public class XmlInputReader extends FilterReader {
             count = super.read(buffer, offset, length);
         } catch (CharacterCodingException e) {
             throw new IOException(INVALID_ENCODING, e);
-        }
-        if (atStart && count > 0) {
-            atStart = false;
-            if (buffer[offset] == BYTE_ORDER_MARK) {
-                System.arraycopy(buffer, offset + 1, buffer, offset, count - 1);
-                count--;
-                if (count == 0) {
-                    return read(buffer, offset, length);
-                }
-            }
         }
         for (int i = offset; i < offset + count; i++) {
             validate(buffer[i]);
