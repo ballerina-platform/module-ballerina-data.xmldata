@@ -211,6 +211,9 @@ type SelfNamedRecordRest record {|
 function testRecordRestMemberWithChildOfSameName() {
     SelfNamedRecordRest|error a = parseString("<R><x><x>1</x></x><y><x>2</x></y></R>");
     test:assertEquals(a, {"x": {x: 1}, "y": {x: 2}});
+
+    SelfNamedRecordRest|error b = parseAsType(xml `<R><x><x>1</x></x><y><x>2</x></y></R>`);
+    test:assertEquals(b, {"x": {x: 1}, "y": {x: 2}});
 }
 
 type OpenWithStringField record {

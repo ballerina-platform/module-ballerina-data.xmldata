@@ -11,6 +11,11 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9505] Fix `parseString` binding the children of an unmapped element to the enclosing record when data projection is allowed](https://github.com/ballerina-platform/ballerina-library/issues/9505)
 - [[#9928] Fix the error in `parseString` for a rest element that follows a record-typed field](https://github.com/ballerina-platform/ballerina-library/issues/9928)
 - [[#9635] Fix `parseString` failing with `'null'` for a recursive record type](https://github.com/ballerina-platform/ballerina-library/issues/9635)
+- [[#7896] Fix `parseAsType` and `parseString` for rest types that include nil](https://github.com/ballerina-platform/ballerina-library/issues/7896)
+- [[#7897] Fix `parseAsType` for a record rest type declared with a type reference](https://github.com/ballerina-platform/ballerina-library/issues/7897)
+- [[#6929] Fix `parseString` dropping the root element's text when the record has a rest type](https://github.com/ballerina-platform/ballerina-library/issues/6929)
+- [[#6925] Add attributes that match no field to the rest field of an open record](https://github.com/ballerina-platform/ballerina-library/issues/6925)
+- [[#6907] Fix rest types with records and attributes: reject repeated elements for a non-array record rest type, keep attributes in record array members, and project elements with attributes out of simple rest types](https://github.com/ballerina-platform/ballerina-library/issues/6907)
 
 ## [1.7.1] - 2026-10-16
 ### Changed
