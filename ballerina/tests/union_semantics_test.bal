@@ -217,3 +217,15 @@ function testArrayOfScalarUnionDoesNotTakeChildElements() returns error? {
     check assertBoth("<r><a><b>5</b></a></r>", ScalarUnionArrayOrRecord, "{\"a\":{\"b\":5}}");
     check assertBoth("<r><a>1</a><a>x</a></r>", ScalarUnionArrayOrRecord, "{\"a\":[1,\"x\"]}");
 }
+
+type ArraysWithTextField record {|
+    int[]|string[] a;
+    string b?;
+|};
+
+@test:Config {groups: ["unionSemantics"]}
+function testMixedContentKeptWhenLaterMemberChosen() returns error? {
+    check assertBoth("<r><a>1<b>y</b></a><a>x</a></r>", ArraysWithTextField, "{\"a\":[\"1\",\"x\"],\"b\":\"y\"}");
+    check assertBoth("<r><a>1<b>y</b></a><a>2</a></r>", ArraysWithTextField, "{\"a\":[1,2],\"b\":\"y\"}");
+    check assertBothFail("<r><a>1<b>y</b></a><a>x<b>z</b></a></r>", ArraysWithTextField);
+}

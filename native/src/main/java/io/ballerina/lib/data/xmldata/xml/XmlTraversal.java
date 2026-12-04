@@ -521,11 +521,16 @@ class XmlTraversal {
                     mapValue.put(bFieldName, null);
                     analyzerData.arrayIndexes.peek().remove(fieldName);
                 }
-                for (BXmlItem element : elements) {
+                for (int i = 0; i < elements.size(); i++) {
+                    BXmlItem element = elements.get(i);
                     if (conversion.checkChildElements() && hasChildElements(element)
                             && !canHoldChildElements(memberType)) {
                         throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName,
                                 memberType);
+                    }
+                    if (!conversion.checkChildElements() && i < elements.size() - 1) {
+                        // The first pass already bound the child elements of an earlier element to the record.
+                        element = withoutChildElements(element);
                     }
                     analyzerData.currentField = memberField;
                     convertToFieldType(element, memberField, fieldName, memberType, mapValue, analyzerData);
@@ -592,6 +597,19 @@ class XmlTraversal {
             } catch (UnsupportedOperationException e) {
                 mapValue.put(fieldName, null);
             }
+        }
+
+        private static BXmlItem withoutChildElements(BXmlItem element) {
+            if (!hasChildElements(element)) {
+                return element;
+            }
+            List<BXml> textChildren = new ArrayList<>();
+            for (BXml child : element.getChildrenSeq().getChildrenList()) {
+                if (child.getNodeType() == XmlNodeType.TEXT) {
+                    textChildren.add(child);
+                }
+            }
+            return ValueCreator.createXmlItem(element.getQName(), ValueCreator.createXmlSequence(textChildren));
         }
 
         private static boolean hasChildElements(BXmlItem element) {
