@@ -221,6 +221,9 @@ function testUtf8ByteOrderMark() {
 
     SingleValue|error c = parseString("\u{FEFF}<r><v>x</v></r>");
     test:assertEquals(c, {v: "x"});
+
+    record {|string v;|}|record {|int w;|}|error d = parseBytes(input);
+    test:assertEquals(d, {v: "x"});
 }
 
 @test:Config {groups: ["inputRobustness"]}
