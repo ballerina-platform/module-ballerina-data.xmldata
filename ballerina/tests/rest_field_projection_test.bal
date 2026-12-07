@@ -98,10 +98,13 @@ function testUndeclaredAttributesNotAddedToRest() returns error? {
     test:assertTrue(h is Error);
     test:assertEquals((<error>h).message(), undeclaredMessage);
 
+    string undeclaredRootMessage = "undefined field 'a' in record 'data.xmldata:record {| int...; |}'";
     record {|int...;|}|error i = parseString(intRest, {allowDataProjection: false});
     test:assertTrue(i is Error);
+    test:assertEquals((<error>i).message(), undeclaredRootMessage);
     record {|int...;|}|error j = parseAsType(check xml:fromString(intRest), {allowDataProjection: false});
     test:assertTrue(j is Error);
+    test:assertEquals((<error>j).message(), undeclaredRootMessage);
 }
 
 @test:Config {groups: ["restProjection"]}
@@ -247,10 +250,13 @@ function testEmptyElementInSimpleRest() returns error? {
         test:assertTrue(d is Error);
         test:assertEquals((<error>d).message(), "field 'k' cannot be converted into the type 'int'");
 
+        string unionMessage = "field 'k' cannot be converted into the type '(int|string)'";
         record {|int|string...;|}|error e = parseString("<A><k/></A>", options);
         test:assertTrue(e is Error);
+        test:assertEquals((<error>e).message(), unionMessage);
         record {|int|string...;|}|error f = parseAsType(xml `<A><k/></A>`, options);
         test:assertTrue(f is Error);
+        test:assertEquals((<error>f).message(), unionMessage);
     } on fail error err {
         test:assertFail(err.message());
     }
