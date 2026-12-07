@@ -563,7 +563,8 @@ public class ToXmlUtils {
             return false;
         }
         String key = mapNode.getKeys()[0].toString();
-        return key.startsWith(ATTRIBUTE_PREFIX.getValue()) && !recordType.getFields().containsKey(key);
+        return key.startsWith(ATTRIBUTE_PREFIX.getValue()) && !recordType.getFields().containsKey(key)
+                && DataUtils.hasAttributeField(recordType);
     }
 
     public static boolean isSingleRecordMember(Object node) {
@@ -728,20 +729,14 @@ public class ToXmlUtils {
         String attributePrefixStr = attributePrefix.toString();
         String userAttributePrefixStr = userAttributePrefix.toString();
         String keyStr = key.toString();
-        int startIndex = 1;
-
         if (!attributePrefixStr.equals(ATTRIBUTE_PREFIX.toString())) {
-            return (long) startIndex;
+            return 1L;
         }
 
-        int location = userAttributePrefixStr.equals(Constants.EMPTY_STRING) ? -1
-                : keyStr.indexOf(userAttributePrefixStr);
-        if (location == -1) {
-            // An @Attribute field has the internal prefix only.
-            location = keyStr.indexOf("_");
-        }
-        if (location != -1) {
-            startIndex = location + 1;
+        // The internal prefix comes first, then the user's prefix if the key came from a user attribute key.
+        int startIndex = keyStr.startsWith(attributePrefixStr) ? attributePrefixStr.length() : 0;
+        if (!userAttributePrefixStr.isEmpty() && keyStr.startsWith(userAttributePrefixStr, startIndex)) {
+            startIndex += userAttributePrefixStr.length();
         }
         return (long) startIndex;
     }
