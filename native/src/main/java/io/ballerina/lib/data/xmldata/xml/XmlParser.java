@@ -1353,16 +1353,11 @@ class XmlParser {
                     xmlParserData.attributePrefix + attributeQName.getLocalPart(), attributeQName.getPrefix(),
                     ATTRIBUTE, xmlParserData.useSemanticEquality);
             Field field = xmlParserData.attributeHierarchy.peek().remove(attQName);
-            if (field == null && xmlParserData.restTypes.peek() != null
-                    && XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI.equals(attributeQName.getNamespaceURI())) {
-                continue;
-            }
             if (field == null) {
                 // Here attQName state is set to NOT_DEFINED since it accessed from field hierarchy.
                 attQName.setAttributeState(NOT_DEFINED);
                 Optional<Field> f = getFieldFromFieldHierarchy(attQName, xmlParserData);
                 if (f.isEmpty()) {
-                    addAttributeToRestField(attQName, xmlStreamReader.getAttributeValue(i), xmlParserData);
                     continue;
                 }
                 field = f.get();
@@ -1390,7 +1385,7 @@ class XmlParser {
             return Optional.of(field);
         }
 
-        if (xmlParserData.allowDataProjection || xmlParserData.restTypes.peek() != null) {
+        if (xmlParserData.allowDataProjection) {
             return Optional.empty();
         }
         throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, attQName.getLocalPart(),
@@ -1419,27 +1414,6 @@ class XmlParser {
         BArray array = DataUtils.createArrayValue(restType);
         array.append(converted);
         return array;
-    }
-
-    private void addAttributeToRestField(QualifiedName attQName, String value, XmlParserData xmlParserData) {
-        Type restType = xmlParserData.restTypes.peek();
-        if (restType == null || XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI.equals(attQName.getNamespaceURI())) {
-            return;
-        }
-        BString fieldName = StringUtils.fromString(attQName.getLocalPart());
-        if (DataUtils.isAvailableRestKey(xmlParserData.currentNode, fieldName)) {
-            try {
-                xmlParserData.currentNode.put(fieldName,
-                        convertToRestValue(StringUtils.fromString(value), TypeUtils.getReferredType(restType)));
-                return;
-            } catch (BError e) {
-                // The attribute is projected out, or rejected below when projection is off.
-            }
-        }
-        if (!xmlParserData.allowDataProjection) {
-            throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, attQName.getLocalPart(),
-                    xmlParserData.rootRecord);
-        }
     }
 
     private void handleAttributesRest(XMLStreamReader xmlStreamReader, Type restType, BMap<BString, Object> mapNode,

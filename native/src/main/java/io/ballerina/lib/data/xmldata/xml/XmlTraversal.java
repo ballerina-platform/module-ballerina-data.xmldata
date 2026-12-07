@@ -1056,10 +1056,7 @@ class XmlTraversal {
                 }
 
                 if (field == null) {
-                    Type restType = analyzerData.restTypes.peek();
-                    if ((restType != null && isSchemaInstanceAttribute(key))
-                            || addToRestField(currentNode, attribute.getLocalPart(), attributeMap.get(key), restType)
-                            || analyzerData.allowDataProjection) {
+                    if (analyzerData.allowDataProjection) {
                         continue;
                     }
                     throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, attribute.getLocalPart(),
@@ -1083,27 +1080,6 @@ class XmlTraversal {
                 } catch (Exception e) {
                     // Ignore: Expected type will mismatch when element and attribute having same name.
                 }
-            }
-        }
-
-        private boolean addToRestField(BMap<BString, Object> currentNode, String name, BString value,
-                                       Type restType) {
-            BString key = StringUtils.fromString(name);
-            if (restType == null || !DataUtils.isAvailableRestKey(currentNode, key)) {
-                return false;
-            }
-            try {
-                Object converted = DataUtils.convertStringToExpType(value, restType);
-                Type referredRestType = TypeUtils.getReferredType(restType);
-                if (referredRestType.getTag() == TypeTags.ARRAY_TAG) {
-                    BArray array = DataUtils.createArrayValue(referredRestType);
-                    array.append(converted);
-                    converted = array;
-                }
-                currentNode.put(key, converted);
-                return true;
-            } catch (Exception e) {
-                return false;
             }
         }
 

@@ -52,15 +52,15 @@ type S26 record {int[] \#content;}|record {|int[]...;|}|record {int \#content; i
 @test:Config
 function testParseStringUnionTypes2() {
     S21|error a21 = parseString(s2);
-    test:assertEquals(a21, {"#content":"Sample Text","a1":2024,"a2":3.14});
+    test:assertEquals(a21, {"#content":"Sample Text","a1":2024});
 
     S22|error a22 = parseString(s2);
     test:assertTrue(a22 is Error);
     test:assertEquals((<error> a22).message(), "source value cannot be converted into 'ballerina/data.xmldata:1:S22'");
 
     // https://github.com/ballerina-platform/ballerina-library/issues/6925
-    S23|error a23 = parseString(s2);
-    test:assertEquals(a23, {"#content":"Sample Text","a1":2024, "a2": 3.14});
+    // S23|error a23 = parseString(s2);
+    // test:assertEquals(a23, {"#content":"Sample Text","a1":2024, "a2": <decimal>3.14});
 
     // https://github.com/ballerina-platform/ballerina-library/issues/6925
     // S24|error a24 = parseString(s2);
@@ -70,7 +70,7 @@ function testParseStringUnionTypes2() {
     test:assertEquals(a25, {"#content":"Sample Text","a1":2024, "a2": <decimal>3.14});
 
     S26|error a26 = parseString(s2);
-    test:assertEquals(a26, {"a1":"2024","a2":"3.14","#content":"Sample Text"});
+    test:assertEquals(a26, {"#content":"Sample Text"});
 }
 
 string s3 = string `<A><B>100</B></A>`;
@@ -152,7 +152,7 @@ function testParseStringUnionTypes4() {
     test:assertEquals(a41p2, {"B":{"#content":"Nested Content","b1":99,"b2":"45.67"}});
 
     S42|error a42 = parseString(s4);
-    test:assertEquals(a42, {"B":{"#content":"Nested Content","b1":99,"b2":45.67,"b3":1}});
+    test:assertEquals(a42, {"B":{"#content":"Nested Content","b1":99}});
 
     S43|error a43 = parseString(s4);
     test:assertEquals(a43, {"B":{"#content":"Nested Content"}});
@@ -194,10 +194,10 @@ function testParseStringUnionTypes5() {
     // test:assertEquals(a55, {"B":[123,456]});
 
     S56|error a56 = parseString(s5);
-    test:assertEquals(a56, {"B":[{"id":1,"id2":2,"#content":123},{"id":11,"id2":22,"#content":456}]});
+    test:assertEquals(a56, {"B":[{"#content":123},{"#content":456}]});
 
     S57|error a57 = parseString(s5);
-    test:assertEquals(a57, {"B":[{"id":1,"id2":2,"#content":123},{"id":11,"id2":22,"#content":456}]});
+    test:assertEquals(a57, {"B":[{"#content":123},{"#content":456}]});
 
     // //bug https://github.com/ballerina-platform/ballerina-library/issues/6907
     // S58|error a58 = parseString(s5);
@@ -305,29 +305,33 @@ type S86 record{|record{}[]...;|}|record{|record{}...;|};
 @test:Config
 function testParseStringUnionTypes8() {
     S81|error a81 = parseString(s8);
-    test:assertEquals(a81, {"B":[{"C":[{"#content":"First","c1":"inner1","c2":"value"}]},{"C":[{"#content":"Second","c1":"inner2","c2":"value"},{"#content":"Third","c1":"inner3","c2":"value"}]},{}],"a1":"level1","a2":"parent"});
+    test:assertEquals(a81, {"B":[{"C":[{"#content":"First"}]},{"C":[{"#content":"Second"},{"#content":"Third"}]},{}]});
 
     S81Part2|error a81p2 = parseString(s8);
-    test:assertEquals(a81p2, {"B":[{"C":[{"#content":"First","c1":"inner1","c2":"value"}],"b1":"level2-1","b2":"middle"},{"C":[{"#content":"Second","c1":"inner2","c2":"value"},{"#content":"Third","c1":"inner3","c2":"value"}],"b1":"level2-2","b2":"middle"},{"b1":"level2-3","b2":"middle","D":{"d1":"inner4","d2":"value","#content":"Fourth"},"E":{"e1":"inner5","e2":"value","#content":"Fifth"}}],"a1":"level1","a2":"parent"});
+    test:assertEquals(a81p2, {"B":[{"C":[{"#content":"First"}]},{"C":[{"#content":"Second"},{"#content":"Third"}]},
+                            {"D":{"d1":"inner4","d2":"value","#content":"Fourth"},"E":{"e1":"inner5","e2":"value","#content":"Fifth"}}]});
 
     S82|error a82 = parseString(s8);
-    test:assertEquals(a82, {"B":[{"C":[{"#content":"First","c1":"inner1","c2":"value"}]},{"C":[{"#content":"Second","c1":"inner2","c2":"value"},{"#content":"Third","c1":"inner3","c2":"value"}]},{}],"a1":"level1","a2":"parent"});
+    test:assertEquals(a82, {"B":[{"C":[{"#content":"First"}]},{"C":[{"#content":"Second"},{"#content":"Third"}]},{}]});
 
     S82Part2|error a82p2 = parseString(s8);
-    test:assertEquals(a82p2, {"B":[{"C":[{"#content":"First","c1":"inner1","c2":"value"}],"b1":"level2-1","b2":"middle"},{"C":[{"#content":"Second","c1":"inner2","c2":"value"},{"#content":"Third","c1":"inner3","c2":"value"}],"b1":"level2-2","b2":"middle"},{"b1":"level2-3","b2":"middle","D":{"d1":"inner4","d2":"value","#content":"Fourth"},"E":{"e1":"inner5","e2":"value","#content":"Fifth"}}],"a1":"level1","a2":"parent"});
+    test:assertEquals(a82p2, {"B":[{"C":[{"#content":"First"}]},{"C":[{"#content":"Second"},{"#content":"Third"}]},
+                            {"D":{"d1":"inner4","d2":"value","#content":"Fourth"},"E":{"e1":"inner5","e2":"value","#content":"Fifth"}}]});
 
     S83|error a83 = parseString(s8);
     test:assertTrue(a83 is Error);
     test:assertTrue((<error>a83).message().endsWith("value for the field 'B' found 'array' value"));
 
     S84|error a84 = parseString(s8);
-    test:assertEquals(a84, {"B":[{"C":[{"#content":"First","c1":"inner1","c2":"value"}]},{"C":[{"#content":"Second","c1":"inner2","c2":"value"},{"#content":"Third","c1":"inner3","c2":"value"}]},{}]});
+    test:assertEquals(a84, {"B":[{"C":[{"#content":"First"}]},{"C":[{"#content":"Second"},{"#content":"Third"}]},{}]});
 
     S85|error a85 = parseString(s8);
-    test:assertEquals(a85, {"B":[{"b1":"level2-1","b2":"middle","C":{"c1":"inner1","c2":"value","#content":"First"}},{"b1":"level2-2","b2":"middle","C":[{"c1":"inner2","c2":"value","#content":"Second"},{"c1":"inner3","c2":"value","#content":"Third"}]},{"b1":"level2-3","b2":"middle","D":{"d1":"inner4","d2":"value","#content":"Fourth"},"E":{"e1":"inner5","e2":"value","#content":"Fifth"}}]});
+    test:assertEquals(a85, {"B":[{"C":{"c1":"inner1","c2":"value","#content":"First"}},{"C":[{"c1":"inner2","c2":"value","#content":"Second"},{"c1":"inner3","c2":"value","#content":"Third"}]},{"D":{"d1":"inner4","d2":"value","#content":"Fourth"},"E":{"e1":"inner5","e2":"value","#content":"Fifth"}}]});
 
     S86|error a86 = parseString(s8);
-    test:assertEquals(a86, {"B":[{"b1":"level2-1","b2":"middle","C":{"c1":"inner1","c2":"value","#content":"First"}},{"b1":"level2-2","b2":"middle","C":[{"c1":"inner2","c2":"value","#content":"Second"},{"c1":"inner3","c2":"value","#content":"Third"}]},{"b1":"level2-3","b2":"middle","D":{"d1":"inner4","d2":"value","#content":"Fourth"},"E":{"e1":"inner5","e2":"value","#content":"Fifth"}}]});
+    test:assertEquals(a86, {"B":[{"C":{"c1":"inner1","c2":"value","#content":"First"}},{"C":[{"c1":"inner2","c2":"value","#content":"Second"},
+                            {"c1":"inner3","c2":"value","#content":"Third"}]},{"D":{"d1":"inner4","d2":"value","#content":"Fourth"},
+                            "E":{"e1":"inner5","e2":"value","#content":"Fifth"}}]});
 }
               
 string s9 = string `<A a1="level1" a2="root">
@@ -355,16 +359,22 @@ type S94 record {S94P1[] B;};
 @test:Config
 function testParseStringUnionTypes9() {
     S91|error a91 = parseString(s9);
-    test:assertEquals(a91, {"B":[{"C":["100","200","300"],"b1":"level2-1","b2":"child"},{"C":["400","500","600"],"b1":"level2-2","b2":"child"}],"a1":"level1","a2":"root"});
+    test:assertEquals(a91, {"B":[{"C":["100","200","300"]},{"C":["400","500","600"]}]});
 
     S92|error a92 = parseString(s9);
-    test:assertEquals(a92, {"B":[{"C":["100","200","300"],"b1":"level2-1","b2":"child"},{"C":["400","500","600"],"b1":"level2-2","b2":"child"}],"a1":"level1","a2":"root"});
+    test:assertEquals(a92, {"B":[{"C":["100","200","300"]},{"C":["400","500","600"]}]});
 
     S93|error a93 = parseString(s9);
-    test:assertEquals(a93, {"B":[{"C":[{"#content":"100","c1":"level3-1","c2":"leaf"},{"#content":"200","c1":"level3-2","c2":"leaf"},{"#content":"300","c1":"level3-3","c2":"leaf"}],"b1":"level2-1","b2":"child"},{"C":[{"#content":"400","c1":"level3-4","c2":"leaf"},{"#content":"500","c1":"level3-5","c2":"leaf"},{"#content":"600","c1":"level3-6","c2":"leaf"}],"b1":"level2-2","b2":"child"}],"a1":"level1","a2":"root"});
+    test:assertEquals(a93, {"B":[{"C":[{"#content":"100"},
+                            {"#content":"200"},{"#content":"300"}]},
+                            {"C":[{"#content":"400"},{"#content":"500"},
+                            {"#content":"600"}]}]});
 
     S94|error a94 = parseString(s9);
-    test:assertEquals(a94, {"B":[{"b1":["level2-1"],"b2":["child"],"C":[{"#content":"100","c1":"level3-1","c2":"leaf"},{"#content":"200","c1":"level3-2","c2":"leaf"},{"#content":"300","c1":"level3-3","c2":"leaf"}]},{"b1":["level2-2"],"b2":["child"],"C":[{"#content":"400","c1":"level3-4","c2":"leaf"},{"#content":"500","c1":"level3-5","c2":"leaf"},{"#content":"600","c1":"level3-6","c2":"leaf"}]}],"a1":"level1","a2":"root"});
+    test:assertEquals(a94, {"B":[{"C":[{"#content":"100"},
+                            {"#content":"200"},{"#content":"300"}]},
+                            {"C":[{"#content":"400"},{"#content":"500"},
+                            {"#content":"600"}]}]});
 }
 
 string s10 = string `<A xmlns:ns1="http://example.com/ns1" ns1:a1="outer">
@@ -390,16 +400,18 @@ type S104 record {S104P1[] B;};
 @test:Config
 function testParseStringUnionTypes10() {
     S101|error a101 = parseString(s10);
-    test:assertEquals(a101, {"B":[{"C":["Deep Value1","Deep Value2"],"b1":"middle"},{"C":["Deep Value3","Deep Value4"],"b1":"middle"}],"a1":"outer"});
+    test:assertEquals(a101, {"B":[{"C":["Deep Value1","Deep Value2"]},{"C":["Deep Value3","Deep Value4"]}]});
 
     S102|error a102 = parseString(s10);
-    test:assertEquals(a102, {"B":[{"C":["Deep Value1","Deep Value2"],"b1":"middle"},{"C":["Deep Value3","Deep Value4"],"b1":"middle"}],"a1":"outer"});
+    test:assertEquals(a102, {"B":[{"C":["Deep Value1","Deep Value2"]},{"C":["Deep Value3","Deep Value4"]}]});
 
     S103|error a103 = parseString(s10);
-    test:assertEquals(a103, {"B":[{"C":[{"#content":"Deep Value1","c1":"inner"},{"#content":"Deep Value2","c1":"inner"}],"b1":"middle"},{"C":[{"#content":"Deep Value3","c1":"inner"},{"#content":"Deep Value4","c1":"inner"}],"b1":"middle"}],"a1":"outer"});
+    test:assertEquals(a103, {"B":[{"C":[{"#content":"Deep Value1"},{"#content":"Deep Value2"}]},
+                                {"C":[{"#content":"Deep Value3"},{"#content":"Deep Value4"}]}]});
 
     S104|error a104 = parseString(s10);
-    test:assertEquals(a104, {"B":[{"C":[{"#content":"Deep Value1","c1":"inner"},{"#content":"Deep Value2","c1":"inner"}],"b1":"middle"},{"C":[{"#content":"Deep Value3","c1":"inner"},{"#content":"Deep Value4","c1":"inner"}],"b1":"middle"}],"a1":"outer"});
+    test:assertEquals(a104, {"B":[{"C":[{"#content":"Deep Value1"},{"#content":"Deep Value2"}]},
+                                {"C":[{"#content":"Deep Value3"},{"#content":"Deep Value4"}]}]});
 }
 
 string s11 = string `<ns1:A xmlns:ns1="http://example.com/ns1" xmlns:ns2="http://example.com/ns2" ns1:a1="outer">

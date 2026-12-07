@@ -65,14 +65,43 @@ type ContentWithOpenRest record {
     int|decimal a1;
 };
 
-@test:Config {groups: ["restProjection"]}
-function testUndeclaredAttributeInOpenRecord() {
-    xml input = xml `<A a1="2024" a2="3.14">Sample Text</A>`;
-    ContentWithOpenRest|error a = parseAsType(input);
-    test:assertEquals(a, {"#content": "Sample Text", a1: 2024, "a2": 3.14});
+type OpenBook record {
+    string title;
+};
 
-    ContentWithOpenRest|error b = parseString(input.toString());
-    test:assertEquals(b, {"#content": "Sample Text", a1: 2024, "a2": 3.14});
+// Undeclared attributes stay out of rest fields until ballerina-platform/ballerina-library#6925 is resolved.
+@test:Config {groups: ["restProjection"]}
+function testUndeclaredAttributesNotAddedToRest() returns error? {
+    xml content = xml `<A a1="2024" a2="3.14">Sample Text</A>`;
+    ContentWithOpenRest|error a = parseAsType(content);
+    test:assertEquals(a, {"#content": "Sample Text", a1: 2024});
+    ContentWithOpenRest|error b = parseString(content.toString());
+    test:assertEquals(b, {"#content": "Sample Text", a1: 2024});
+
+    string book = string `<book id="1"><title>x</title></book>`;
+    OpenBook|error c = parseString(book);
+    test:assertEquals(c, {title: "x"});
+    OpenBook|error d = parseAsType(check xml:fromString(book));
+    test:assertEquals(d, {title: "x"});
+
+    string intRest = string `<A a="2"><b>1</b></A>`;
+    record {|int...;|}|error e = parseString(intRest);
+    test:assertEquals(e, {"b": 1});
+    record {|int...;|}|error f = parseAsType(check xml:fromString(intRest));
+    test:assertEquals(f, {"b": 1});
+
+    string undeclaredMessage = "undefined field 'id' in record 'data.xmldata:OpenBook'";
+    OpenBook|error g = parseString(book, {allowDataProjection: false});
+    test:assertTrue(g is Error);
+    test:assertEquals((<error>g).message(), undeclaredMessage);
+    OpenBook|error h = parseAsType(check xml:fromString(book), {allowDataProjection: false});
+    test:assertTrue(h is Error);
+    test:assertEquals((<error>h).message(), undeclaredMessage);
+
+    record {|int...;|}|error i = parseString(intRest, {allowDataProjection: false});
+    test:assertTrue(i is Error);
+    record {|int...;|}|error j = parseAsType(check xml:fromString(intRest), {allowDataProjection: false});
+    test:assertTrue(j is Error);
 }
 
 @test:Config {groups: ["restProjection"]}
@@ -102,29 +131,33 @@ function testRepeatedElementForNonArrayRecordRest() {
     }
 
     record {|record {}...;|}|error c = parseString(singleWithAttribute.toString());
-    test:assertEquals(c, {"name": {"b": 10, "#content": 1}});
+    test:assertEquals(c, {"name": {"#content": 1}});
+    record {|record {}...;|}|error d = parseAsType(singleWithAttribute);
+    test:assertEquals(d, {"name": {"#content": 1}});
 }
 
 @test:Config {groups: ["restProjection"]}
-function testAttributesOfRecordArrayRestMembers() {
+function testContentOfRecordArrayRestMembers() {
     record {|record {}[]...;|}|error a = parseAsType(repeatedWithAttributes);
-    test:assertEquals(a, {"name": [{"a": 10, "#content": 1}, {"a": 10, "#content": 2}]});
+    test:assertEquals(a, {"name": [{"#content": 1}, {"#content": 2}]});
 
     record {|record {}[]...;|}|error b = parseString(repeatedWithAttributes.toString());
-    test:assertEquals(b, {"name": [{"a": 10, "#content": 1}, {"a": 10, "#content": 2}]});
+    test:assertEquals(b, {"name": [{"#content": 1}, {"#content": 2}]});
 
     record {|record {}[]...;|}|error c = parseString(singleWithAttribute.toString());
-    test:assertEquals(c, {"name": [{"b": 10, "#content": 1}]});
+    test:assertEquals(c, {"name": [{"#content": 1}]});
+    record {|record {}[]...;|}|error d = parseAsType(singleWithAttribute);
+    test:assertEquals(d, {"name": [{"#content": 1}]});
 }
 
 @test:Config {groups: ["restProjection"]}
 function testStructuredElementsProjectedFromSimpleRest() {
     foreach xml input in [repeatedWithAttributes, singleWithAttribute, repeatedWithText] {
         record {|int...;|}|error a = parseAsType(input);
-        test:assertEquals(a, {"a": 2});
+        test:assertEquals(a, {});
 
         record {|int...;|}|error b = parseString(input.toString());
-        test:assertEquals(b, {"a": 2});
+        test:assertEquals(b, {});
     }
 
     record {|int...;|}|error c = parseAsType(xml `<A><n><m>1</m></n><k>3</k></A>`);
@@ -153,29 +186,15 @@ function testStructuredElementsProjectedFromSimpleRest() {
 }
 
 @test:Config {groups: ["restProjection"]}
-function testAttributeAndContentForArrayRestType() {
+function testContentForArrayRestType() {
     record {|string[]...;|}|error a = parseString("<R a=\"x\"><b>1</b></R>");
-    test:assertEquals(a, {"a": ["x"], "b": ["1"]});
+    test:assertEquals(a, {"b": ["1"]});
 
     record {|string[]...;|}|error b = parseAsType(xml `<R a="x"><b>1</b></R>`);
-    test:assertEquals(b, {"a": ["x"], "b": ["1"]});
+    test:assertEquals(b, {"b": ["1"]});
 
     record {|string[]...;|}|error c = parseString("<R>text</R>");
     test:assertEquals(c, {"#content": ["text"]});
-}
-
-type OpenBook record {
-    string title;
-};
-
-@test:Config {groups: ["restProjection"]}
-function testSchemaInstanceAttributesNotAddedToRest() returns error? {
-    string input = string `<Book xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="b.xsd"><title>t</title></Book>`;
-    OpenBook|error a = parseString(input);
-    test:assertEquals(a, {title: "t"});
-
-    OpenBook|error b = parseAsType(check xml:fromString(input));
-    test:assertEquals(b, {title: "t"});
 }
 
 type RecursiveSimple int|RecursiveSimple[];
@@ -294,23 +313,4 @@ function testRootTextSegmentsInStrictMode() {
     test:assertTrue(a is Error);
     record {int b;}|error b = parseAsType(xml `<A>first<b>1</b>second</A>`, {allowDataProjection: false});
     test:assertTrue(b is Error);
-}
-
-@test:Config {groups: ["restProjection"]}
-function testSameNamedAttributesFromDifferentNamespaces() returns error? {
-    string input = string `<A xmlns:p="u1" xmlns:q="u2" p:id="1" q:id="2"/>`;
-    record {}|error a = parseString(input);
-    test:assertEquals(a, {"id": 1});
-    record {}|error b = parseAsType(check xml:fromString(input));
-    test:assertEquals(b, {"id": 1});
-
-    record {string id;}|error c = parseString(input);
-    test:assertEquals(c, {id: "1"});
-    record {string id;}|error d = parseAsType(check xml:fromString(input));
-    test:assertEquals(d, {id: "1"});
-
-    record {}|error e = parseString(input, {allowDataProjection: false});
-    test:assertTrue(e is Error);
-    record {}|error f = parseAsType(check xml:fromString(input), {allowDataProjection: false});
-    test:assertTrue(f is Error);
 }
