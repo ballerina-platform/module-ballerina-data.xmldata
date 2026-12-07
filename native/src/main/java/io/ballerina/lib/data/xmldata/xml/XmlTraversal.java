@@ -58,7 +58,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import javax.xml.XMLConstants;
 import javax.xml.namespace.QName;
 
 import static io.ballerina.lib.data.xmldata.utils.Constants.ENABLE_CONSTRAINT_VALIDATION;
@@ -651,8 +650,8 @@ class XmlTraversal {
         @SuppressWarnings("unchecked")
         private void convertToRestType(BXmlItem xmlItem, Type restType, XmlAnalyzerData analyzerData) {
             String elemName = xmlItem.getQName().getLocalPart();
-            if (DataUtils.isSimpleValueType(restType) && (hasDataAttributes(xmlItem) || hasChildElements(xmlItem))) {
-                // An element with attributes or child elements cannot be a value of a simple rest type.
+            if (DataUtils.isSimpleValueType(restType) && hasChildElements(xmlItem)) {
+                // An element with child elements cannot be a value of a simple rest type.
                 if (analyzerData.allowDataProjection) {
                     return;
                 }
@@ -783,7 +782,7 @@ class XmlTraversal {
             }
 
             if (isNextElementContent(xmlItem)) {
-                if (isElementHasAttributes(xmlItem)) {
+                if (isElementHasAttributes(xmlItem) && !DataUtils.isSimpleValueType(restType)) {
                     BMap<BString, Object> nextValue =
                             ValueCreator.createMapValue(DataUtils.getMapTypeFromConstraintType(restType));
                     handleAttributesRest(xmlItem, nextValue, restType, useSemanticEquality);
@@ -842,7 +841,7 @@ class XmlTraversal {
 
         private void convertContentToRestType(BXmlItem xmlItem, BString bElementName, Type restType,
                                               BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
-            if (isElementHasAttributes(xmlItem)) {
+            if (isElementHasAttributes(xmlItem) && !DataUtils.isSimpleValueType(restType)) {
                 BMap<BString, Object> nextValue =
                         ValueCreator.createMapValue(DataUtils.getMapTypeFromConstraintType(restType));
                 handleAttributesRest(xmlItem, nextValue, restType, analyzerData.useSemanticEquality);
@@ -871,20 +870,6 @@ class XmlTraversal {
             handleAttributesRest(xmlItem, nextValue, restType, analyzerData.useSemanticEquality);
             traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
             analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
-        }
-
-        // Namespace declarations and xsi attributes such as xsi:nil describe the element rather than carry data.
-        private boolean hasDataAttributes(BXmlItem xmlItem) {
-            for (BString key : xmlItem.getAttributesMap().getKeys()) {
-                if (!key.getValue().startsWith(BXmlItem.XMLNS_NS_URI_PREFIX) && !isSchemaInstanceAttribute(key)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private boolean isSchemaInstanceAttribute(BString key) {
-            return key.getValue().startsWith("{" + XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI + "}");
         }
 
         private boolean hasChildElements(BXmlItem xmlItem) {

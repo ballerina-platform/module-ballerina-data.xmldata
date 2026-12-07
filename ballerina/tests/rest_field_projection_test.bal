@@ -151,31 +151,20 @@ function testContentOfRecordArrayRestMembers() {
 }
 
 @test:Config {groups: ["restProjection"]}
-function testStructuredElementsProjectedFromSimpleRest() {
-    foreach xml input in [repeatedWithAttributes, singleWithAttribute, repeatedWithText] {
-        record {|int...;|}|error a = parseAsType(input);
-        test:assertEquals(a, {});
+function testChildElementsProjectedFromSimpleRest() {
+    record {|int...;|}|error a = parseAsType(xml `<A><n><m>1</m></n><k>3</k></A>`);
+    test:assertEquals(a, {"k": 3});
 
-        record {|int...;|}|error b = parseString(input.toString());
-        test:assertEquals(b, {});
-    }
+    record {|int...;|}|error b = parseString("<A><n><m>1</m></n><k>3</k></A>");
+    test:assertEquals(b, {"k": 3});
 
-    record {|int...;|}|error c = parseAsType(xml `<A><n><m>1</m></n><k>3</k></A>`);
+    record {|int?...;|}|error c = parseString("<r><foo><x>1</x></foo><k>3</k></r>");
     test:assertEquals(c, {"k": 3});
 
-    record {|int...;|}|error c2 = parseString("<A><n><m>1</m></n><k>3</k></A>");
-    test:assertEquals(c2, {"k": 3});
-
-    record {|int?...;|}|error c3 = parseString("<r><foo><x>1</x></foo><k>3</k></r>");
-    test:assertEquals(c3, {"k": 3});
-
-    record {|int...;|}|error c4 = parseString("<A><n><m>1</m></n></A>", {allowDataProjection: false});
-    test:assertTrue(c4 is Error);
-
-    record {|int...;|}|error d = parseAsType(singleWithAttribute, {allowDataProjection: false});
+    record {|int...;|}|error d = parseString("<A><n><m>1</m></n></A>", {allowDataProjection: false});
     test:assertTrue(d is Error);
 
-    record {|int...;|}|error e = parseString(singleWithAttribute.toString(), {allowDataProjection: false});
+    record {|int...;|}|error e = parseAsType(xml `<A><n><m>1</m></n></A>`, {allowDataProjection: false});
     test:assertTrue(e is Error);
 
     record {|int...;|}|error f = parseString(string `<A xmlns:x="urn:x"><n xmlns:y="urn:y">1</n></A>`);
@@ -183,6 +172,51 @@ function testStructuredElementsProjectedFromSimpleRest() {
 
     record {|int...;|}|error g = parseAsType(xml `<A xmlns:x="urn:x"><n xmlns:y="urn:y">1</n></A>`);
     test:assertEquals(g, {"n": 1});
+}
+
+type DeclaredNameAndAge record {|
+    string name;
+    string age;
+|};
+
+@test:Config {groups: ["restProjection"]}
+function testSimpleRestElementWithAttributes() returns error? {
+    string named = string `<A><name lang="en">Bob</name><age>3</age></A>`;
+    foreach boolean allowDataProjection in [true, false] {
+        SourceOptions options = {allowDataProjection};
+        DeclaredNameAndAge|error declared = parseString(named, options);
+        test:assertEquals(declared, {name: "Bob", age: "3"});
+
+        record {|string...;|}|error a = parseString(named, options);
+        test:assertEquals(a, {"name": "Bob", "age": "3"});
+        record {|string...;|}|error b = parseAsType(check xml:fromString(named), options);
+        test:assertEquals(b, {"name": "Bob", "age": "3"});
+
+        record {|int...;|}|error c = parseString(string `<A><b x="1">5</b></A>`, options);
+        test:assertEquals(c, {"b": 5});
+        record {|int...;|}|error d = parseAsType(xml `<A><b x="1">5</b></A>`, options);
+        test:assertEquals(d, {"b": 5});
+
+        record {|int[]...;|}|error e = parseString(string `<A><b x="1">5</b><b y="2">6</b></A>`, options);
+        test:assertEquals(e, {"b": [5, 6]});
+        record {|int[]...;|}|error f = parseAsType(xml `<A><b x="1">5</b><b y="2">6</b></A>`, options);
+        test:assertEquals(f, {"b": [5, 6]});
+
+        record {|int?...;|}|error g = parseString(string `<A><k a="1"/></A>`, options);
+        test:assertEquals(g, {"k": ()});
+        record {|int?...;|}|error h = parseAsType(xml `<A><k a="1"/></A>`, options);
+        test:assertEquals(h, {"k": ()});
+    } on fail error err {
+        test:assertFail(err.message());
+    }
+
+    string repeatedSuffix = "value for the field 'name' found 'array' value";
+    record {|int...;|}|error i = parseString(repeatedWithAttributes.toString());
+    test:assertTrue(i is Error);
+    test:assertTrue((<error>i).message().endsWith(repeatedSuffix), (<error>i).message());
+    record {|int...;|}|error j = parseAsType(repeatedWithAttributes);
+    test:assertTrue(j is Error);
+    test:assertTrue((<error>j).message().endsWith(repeatedSuffix), (<error>j).message());
 }
 
 @test:Config {groups: ["restProjection"]}

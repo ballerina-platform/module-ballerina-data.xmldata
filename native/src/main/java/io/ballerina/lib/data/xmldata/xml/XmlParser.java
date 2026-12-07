@@ -55,7 +55,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import javax.xml.XMLConstants;
 import javax.xml.namespace.QName;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
@@ -584,15 +583,6 @@ class XmlParser {
                     throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, elemName,
                             xmlParserData.rootRecord);
                 }
-                if (DataUtils.isSimpleValueType(restType) && hasDataAttributes(xmlStreamReader)) {
-                    // An element with attributes cannot be a value of a simple rest type.
-                    if (!xmlParserData.allowDataProjection) {
-                        throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, elemName,
-                                restType);
-                    }
-                    skipElement();
-                    return;
-                }
                 xmlParserData.currentNode = handleRestField(elemQName, xmlParserData);
             } else if (!xmlParserData.allowDataProjection) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.UNDEFINED_FIELD, elemName,
@@ -636,16 +626,6 @@ class XmlParser {
             throw DiagnosticLog.error(DiagnosticErrorCode.UNSUPPORTED_TYPE);
         }
         initializeNextValueBasedOnExpectedType(fieldName, fieldType, temp, currentNode, xmlParserData);
-    }
-
-    // xsi attributes such as xsi:nil describe the element rather than carry data.
-    private static boolean hasDataAttributes(XMLStreamReader xmlStreamReader) {
-        for (int i = 0; i < xmlStreamReader.getAttributeCount(); i++) {
-            if (!XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI.equals(xmlStreamReader.getAttributeNamespace(i))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private boolean isChildOfCurrentRestElement(XmlParserData xmlParserData) {
@@ -1067,7 +1047,9 @@ class XmlParser {
                 BMap<BString, Object> next =
                         ValueCreator.createMapValue(DataUtils.getMapTypeFromConstraintType(restType));
                 xmlParserData.currentNode.put(currentFieldName, next);
-                handleAttributesRest(xmlStreamReader, restType, next, useSemanticEquality);
+                if (!DataUtils.isSimpleValueType(restType)) {
+                    handleAttributesRest(xmlStreamReader, restType, next, useSemanticEquality);
+                }
             }
             return currentFieldName;
         }
