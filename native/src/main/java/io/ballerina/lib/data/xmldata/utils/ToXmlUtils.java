@@ -69,7 +69,7 @@ public class ToXmlUtils {
             BString rootTagBstring =
                     StringUtils.fromString(rootTag == null ? Constants.EMPTY_STRING : rootTag.toString());
 
-            if (!isSingleRecordMember(jsonValue)) {
+            if (!isSingleRecordMember(jsonValue) || isAttributeOnlyRecord(jsonValue)) {
                 addNamespaces(allNamespaces, getNamespacesMap(jsonValue, options, getEmptyStringMap()));
                 return getElementFromRecordMember(
                         rootTag == null ? StringUtils.fromString(Constants.ROOT) : rootTagBstring,
@@ -554,6 +554,12 @@ public class ToXmlUtils {
             }
     }
         return recordType.getName();
+    }
+
+    // The attributes of an anonymous record go on the root element, as there is no member to take them.
+    private static boolean isAttributeOnlyRecord(Object node) {
+        return node instanceof BMap<?, ?> mapNode && mapNode.size() == 1
+                && mapNode.getKeys()[0].toString().startsWith(ATTRIBUTE_PREFIX.getValue());
     }
 
     public static boolean isSingleRecordMember(Object node) {

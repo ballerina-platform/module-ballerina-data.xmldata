@@ -1,0 +1,102 @@
+// Copyright (c) 2023, WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+//    http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied. See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import ballerina/test;
+
+type AnonNamespacedInner record {
+    @Namespace {uri: "http://example3.com/", prefix: "c"}
+    string c;
+    @Namespace {uri: "http://example1.com/", prefix: "a"}
+    string a;
+};
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordKeepsFieldNamespaces() returns error? {
+    record {
+        record {
+            @Namespace {uri: "http://example3.com/", prefix: "c"}
+            string c;
+            @Namespace {uri: "http://example1.com/", prefix: "a"}
+            string a;
+        } name;
+    } anon = {name: {c: "C", a: "A"}};
+    xml expected = xml `<name><c:c xmlns:c="http://example3.com/">C</c:c><a:a xmlns:a="http://example1.com/">A</a:a></name>`;
+    test:assertEquals(check toXml(anon), expected);
+
+    record {| AnonNamespacedInner name; |} withNamedField = {name: {c: "C", a: "A"}};
+    test:assertEquals(check toXml(withNamedField), expected);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordWithSeveralFieldsUsesRoot() returns error? {
+    record {|
+        @Namespace {uri: "http://x/", prefix: "x"}
+        string p;
+        string q;
+    |} anon = {p: "P", q: "Q"};
+    test:assertEquals(check toXml(anon), xml `<root><x:p xmlns:x="http://x/">P</x:p><q>Q</q></root>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordFieldName() returns error? {
+    record {|
+        @Name {value: "pp"}
+        string p;
+    |} anon = {p: "P"};
+    test:assertEquals(check toXml(anon), xml `<pp>P</pp>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordAttributesGoOnTheRoot() returns error? {
+    record {|
+        @Attribute
+        string id;
+        string q;
+    |} withElement = {id: "1", q: "Q"};
+    test:assertEquals(check toXml(withElement), xml `<root id="1"><q>Q</q></root>`);
+
+    record {|
+        @Attribute
+        string id;
+    |} attributeOnly = {id: "1"};
+    test:assertEquals(check toXml(attributeOnly), xml `<root id="1"/>`);
+
+    record {|
+        record {|
+            @Attribute
+            string id;
+            string v;
+        |} item;
+    |} nested = {item: {id: "1", v: "V"}};
+    test:assertEquals(check toXml(nested), xml `<item id="1"><v>V</v></item>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordKeepsNilFields() returns error? {
+    record {|
+        string? n;
+        string q;
+    |} anon = {n: (), q: "Q"};
+    test:assertEquals(check toXml(anon), xml `<root><n/><q>Q</q></root>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordWithArrayOfNamespacedRecords() returns error? {
+    record {|
+        AnonNamespacedInner[] item;
+    |} anon = {item: [{c: "C1", a: "A1"}, {c: "C2", a: "A2"}]};
+    test:assertEquals(check toXml(anon), xml `<root><item><c:c xmlns:c="http://example3.com/">C1</c:c><a:a xmlns:a="http://example1.com/">A1</a:a></item><item><c:c xmlns:c="http://example3.com/">C2</c:c><a:a xmlns:a="http://example1.com/">A2</a:a></item></root>`);
+}
