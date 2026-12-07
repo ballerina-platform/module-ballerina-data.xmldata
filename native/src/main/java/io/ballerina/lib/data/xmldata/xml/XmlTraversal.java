@@ -716,6 +716,11 @@ class XmlTraversal {
                         return;
                     }
 
+                    // An element without text is not a value of a simple rest type, as for a declared field.
+                    if (DataUtils.isSimpleValueType(restType) && restType.getTag() != TypeTags.ARRAY_TAG) {
+                        throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, elemName,
+                                restType);
+                    }
                     if (restType.getTag() != TypeTags.ANYDATA_TAG && restType.getTag() != TypeTags.JSON_TAG) {
                         throw DiagnosticLog.error(DiagnosticErrorCode.EXPECTED_ANYDATA_OR_JSON);
                     }

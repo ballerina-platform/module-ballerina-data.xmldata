@@ -219,6 +219,43 @@ function testSimpleRestElementWithAttributes() returns error? {
     test:assertTrue((<error>j).message().endsWith(repeatedSuffix), (<error>j).message());
 }
 
+type DeclaredStringK record {|
+    string k;
+|};
+
+@test:Config {groups: ["restProjection"]}
+function testEmptyElementInSimpleRest() returns error? {
+    foreach boolean allowDataProjection in [true, false] {
+        SourceOptions options = {allowDataProjection};
+        foreach string input in ["<A><k/></A>", "<A><k> </k></A>", "<A><k a=\"1\"/></A>", "<A><k/><j>1</j></A>"] {
+            DeclaredStringK|error declared = parseString(input, options);
+            test:assertTrue(declared is Error, input);
+            test:assertEquals((<error>declared).message(), "field 'k' cannot be converted into the type 'string'");
+
+            record {|string...;|}|error a = parseString(input, options);
+            test:assertTrue(a is Error, input);
+            test:assertEquals((<error>a).message(), "field 'k' cannot be converted into the type 'string'");
+            record {|string...;|}|error b = parseAsType(check xml:fromString(input), options);
+            test:assertTrue(b is Error, input);
+            test:assertEquals((<error>b).message(), "field 'k' cannot be converted into the type 'string'");
+        }
+
+        record {|int...;|}|error c = parseString("<A><k/></A>", options);
+        test:assertTrue(c is Error);
+        test:assertEquals((<error>c).message(), "field 'k' cannot be converted into the type 'int'");
+        record {|int...;|}|error d = parseAsType(xml `<A><k/></A>`, options);
+        test:assertTrue(d is Error);
+        test:assertEquals((<error>d).message(), "field 'k' cannot be converted into the type 'int'");
+
+        record {|int|string...;|}|error e = parseString("<A><k/></A>", options);
+        test:assertTrue(e is Error);
+        record {|int|string...;|}|error f = parseAsType(xml `<A><k/></A>`, options);
+        test:assertTrue(f is Error);
+    } on fail error err {
+        test:assertFail(err.message());
+    }
+}
+
 @test:Config {groups: ["restProjection"]}
 function testContentForArrayRestType() {
     record {|string[]...;|}|error a = parseString("<R a=\"x\"><b>1</b></R>");

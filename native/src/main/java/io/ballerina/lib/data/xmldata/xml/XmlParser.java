@@ -1120,6 +1120,13 @@ class XmlParser {
                     TypeUtils.getReferredType(xmlParserData.restTypes.peek()), pendingRepeatedRestField.getValue());
         }
         QualifiedName elemQName = getElementName(xmlStreamReader, xmlParserData.useSemanticEquality);
+        Type restType = TypeUtils.getReferredType(xmlParserData.restTypes.peek());
+        BString fieldName = StringUtils.fromString(elemQName.getLocalPart());
+        if (DataUtils.isSimpleValueType(restType) && restType.getTag() != TypeTags.ARRAY_TAG
+                && xmlParserData.currentNode.get(fieldName) instanceof BMap) {
+            // The placeholder map of an element without text is not a value of a simple rest type.
+            throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, restType);
+        }
         if (xmlParserData.siblings.contains(elemQName) && !xmlParserData.siblings.get(elemQName)) {
             xmlParserData.siblings.put(elemQName, true);
         }
