@@ -385,10 +385,12 @@ class XmlParser {
         BString bFieldName = StringUtils.fromString(fieldName);
         Type fieldType = TypeUtils.getReferredType(currentField.getFieldType());
 
-        if (textValue.isCommentInTheMiddle && !DataUtils.canHoldString(fieldType.getTag() == TypeTags.ARRAY_TAG
-                ? TypeUtils.getReferredType(((ArrayType) fieldType).getElementType()) : fieldType)
-                && !DataUtils.isXmlTextType(fieldType)) {
-            throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, fieldType, PredefinedTypes.TYPE_STRING);
+        Type textType = fieldType;
+        if (textValue.isCommentInTheMiddle && !DataUtils.isXmlTextType(fieldType)) {
+            if (!DataUtils.canHoldString(DataUtils.getArrayMemberOrType(fieldType))) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, fieldType, PredefinedTypes.TYPE_STRING);
+            }
+            textType = DataUtils.getSplitTextType(fieldType);
         }
 
         if (DataUtils.isXmlElementValueType(fieldType)) {
@@ -412,7 +414,7 @@ class XmlParser {
             }
 
             ((BArray) xmlParserData.currentNode.get(bFieldName)).add(currentIndex,
-                    convertStringToRestExpType(bText, fieldType));
+                    convertStringToRestExpType(bText, textType));
             return;
         }
 
@@ -430,7 +432,7 @@ class XmlParser {
                             bFieldName, bText, fieldType, xmlParserData);
                 }
             }
-            default -> xmlParserData.currentNode.put(bFieldName, convertStringToRestExpType(bText, fieldType));
+            default -> xmlParserData.currentNode.put(bFieldName, convertStringToRestExpType(bText, textType));
         }
     }
 
@@ -791,18 +793,20 @@ class XmlParser {
         if (!visitedTypes.add(type)) {
             return false;
         }
-        boolean result = switch (type.getTag()) {
+        int tag = type.getTag();
+        boolean result = switch (tag) {
             case TypeTags.ARRAY_TAG -> isTextValueType(((ArrayType) type).getElementType(), visitedTypes);
             case TypeTags.UNION_TAG -> ((UnionType) type).getMemberTypes().stream()
                     .allMatch(memberType -> isTextValueType(memberType, visitedTypes));
-            default -> !TypeTags.isXMLTypeTag(type.getTag()) && DataUtils.isSimpleType(type);
+            case TypeTags.NULL_TAG, TypeTags.BOOLEAN_TAG, TypeTags.FLOAT_TAG, TypeTags.DECIMAL_TAG,
+                 TypeTags.FINITE_TYPE_TAG -> true;
+            default -> TypeTags.isIntegerTypeTag(tag) || TypeTags.isStringTypeTag(tag);
         };
         visitedTypes.remove(type);
         return result;
     }
 
-    // Reads the text of the element at the reader up to its end tag. As in parseAsType, child elements are dropped
-    // and, like comments, split the text into runs.
+    // As in parseAsType, child elements are dropped and, like comments, split the text.
     private TextValue readElementText(String fieldName, Type fieldType, XmlParserData xmlParserData) {
         int startDepth = xmlStreamReader.getDepth();
         List<String> runs = new ArrayList<>();
@@ -1626,25 +1630,30 @@ class XmlParser {
         BString bText = StringUtils.fromString(text);
         Type restType = TypeUtils.getReferredType(xmlParserData.restTypes.peek());
 
-        if (textValue.isCommentInTheMiddle && !DataUtils.canHoldString(restType)) {
-            throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, restType, PredefinedTypes.TYPE_STRING);
+        Type textType = restType;
+        if (textValue.isCommentInTheMiddle) {
+            if (!DataUtils.canHoldString(DataUtils.getArrayMemberOrType(restType))) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, restType, PredefinedTypes.TYPE_STRING);
+            }
+            textType = DataUtils.getSplitTextType(restType);
         }
 
         convertTextRestAndUpdateCurrentNodeForRestType(xmlParserData.currentNode,
-                currentFieldName, bText, restType, xmlParserData);
+                currentFieldName, bText, textType, restType, xmlParserData);
     }
 
     @SuppressWarnings("unchecked")
     private void convertTextRestAndUpdateCurrentNodeForRestType(BMap<BString, Object> currentNode,
                                                                 BString currentFieldName, BString bText,
-                                                                Type restType, XmlParserData xmlParserData) {
+                                                                Type textType, Type restType,
+                                                                XmlParserData xmlParserData) {
         Object currentElement = currentNode.get(currentFieldName);
         if (currentElement instanceof BArray bArray && DataUtils.isSimpleType(restType)) {
-            addToRestArray(bArray, bText, restType, xmlParserData);
+            addToRestArray(bArray, bText, textType, xmlParserData);
             return;
         }
 
-        Object result = convertStringToRestExpType(bText, restType);
+        Object result = convertStringToRestExpType(bText, textType);
         if (currentElement instanceof BArray bArray) {
             bArray.add(bArray.getLength() - 1, result);
         } else if (currentElement instanceof BMap && !((BMap<BString, Object>) currentElement).isEmpty()) {
