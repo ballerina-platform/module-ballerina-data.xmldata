@@ -1362,6 +1362,11 @@ class XmlTraversal {
             traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
         }
 
+        private static Type getRestMemberType(Type restType) {
+            return restType.getTag() == TypeTags.ARRAY_TAG
+                    ? TypeUtils.getReferredType(((ArrayType) restType).getElementType()) : restType;
+        }
+
         private void convertToJsonOrAnydataAsRestType(BXmlItem xmlItem, BString bElementName, Type restType,
                                                       BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
             BMap<BString, Object> nextValue =
@@ -1417,7 +1422,11 @@ class XmlTraversal {
         }
 
         private void convertSequence(BXmlSequence xmlSequence, Type type, XmlAnalyzerData analyzerData) {
-            List<BXml> newSequence = filterEmptyValuesOrCommentOrPi(xmlSequence.getChildrenList());
+            convertSequence(mergeAdjacentText(xmlSequence.getChildrenList()), type, analyzerData);
+        }
+
+        private void convertSequence(List<BXml> sequence, Type type, XmlAnalyzerData analyzerData) {
+            List<BXml> newSequence = filterEmptyValuesOrCommentOrPi(sequence);
 
             if (newSequence.isEmpty()) {
                 if (type.getTag() == TypeTags.RECORD_TYPE_TAG) {
@@ -1447,6 +1456,31 @@ class XmlTraversal {
                     (BMap<BString, Object>) convertHeterogeneousSequence(newSequence, type, analyzerData);
         }
 
+        // The tree keeps a CDATA section as a text item of its own; as in parseString, adjacent text is one value.
+        private static List<BXml> mergeAdjacentText(List<BXml> sequence) {
+            List<BXml> merged = new ArrayList<>(sequence.size());
+            int runStart = 0;
+            for (int i = 0; i <= sequence.size(); i++) {
+                if (i < sequence.size() && sequence.get(i).getNodeType() == XmlNodeType.TEXT) {
+                    continue;
+                }
+                if (i - runStart == 1) {
+                    merged.add(sequence.get(runStart));
+                } else if (i - runStart > 1) {
+                    StringBuilder text = new StringBuilder();
+                    for (BXml textItem : sequence.subList(runStart, i)) {
+                        text.append(textItem.getTextValue());
+                    }
+                    merged.add(ValueCreator.createXmlText(text.toString()));
+                }
+                if (i < sequence.size()) {
+                    merged.add(sequence.get(i));
+                }
+                runStart = i + 1;
+            }
+            return merged;
+        }
+
         private Object convertHeterogeneousSequence(List<BXml> sequence, Type type, XmlAnalyzerData analyzerData) {
             if (isAllChildrenText(sequence)) {
                 return handleCommentInMiddleOfText(sequence, type, analyzerData);
@@ -1470,7 +1504,7 @@ class XmlTraversal {
         }
 
         private Object handleCommentInMiddleOfText(List<BXml> sequence, Type type, XmlAnalyzerData analyzerData) {
-            if (!DataUtils.isStringValueAssignable(type.getTag())) {
+            if (!DataUtils.isStringValueAssignable(getRestMemberType(type).getTag())) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, type, PredefinedTypes.TYPE_STRING);
             }
             convertXml(Concat.concat(sequence.toArray()), TypeTags.STRING_TAG, analyzerData);

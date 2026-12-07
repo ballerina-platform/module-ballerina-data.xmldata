@@ -1,0 +1,64 @@
+// Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied. See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import ballerina/test;
+
+type CdataOpenArray record {|
+    int x;
+    int[]...;
+|};
+
+type CdataClosedArray record {|
+    int x;
+    int[2] y;
+|};
+
+type SplitTextStrings record {|
+    string[] s;
+|};
+
+type SplitTextInts record {|
+    int[] n;
+|};
+
+type DescriptionText record {|
+    string description;
+|};
+
+@test:Config {groups: ["cdata"]}
+function testCdataJoinsTheTextOfOneArrayMember() returns error? {
+    string input = "<r><x>1</x><y>1<![CDATA[2]]></y><y>3</y></r>";
+    check assertBothParsers(input, CdataOpenArray, {x: 1, y: [12, 3]});
+    check assertBothParsers(input, CdataClosedArray, {x: 1, y: [12, 3]});
+}
+
+@test:Config {groups: ["cdata"]}
+function testEmptyElementTakesTheFillerOfAClosedArray() returns error? {
+    check assertBothParsers("<r><x>1</x><y/><y>5</y></r>", CdataClosedArray, {x: 1, y: [0, 5]});
+}
+
+@test:Config {groups: ["cdata"]}
+function testCdataWithMarkupCharacters() returns error? {
+    check assertBothParsers("<R><description>a &amp; <![CDATA[<b>]]></description></R>", DescriptionText,
+            {description: "a & <b>"});
+}
+
+@test:Config {groups: ["cdata"]}
+function testCommentSplitTextOfArrayMembers() returns error? {
+    check assertBothParsers("<R><s>a<!--c-->b</s><s>c</s></R>", SplitTextStrings, {s: ["ab", "c"]});
+    check assertBothParsers("<R><n>5<!--c-->6</n></R>", SplitTextInts,
+            "invalid type expected 'int[]' but found 'string'");
+}
