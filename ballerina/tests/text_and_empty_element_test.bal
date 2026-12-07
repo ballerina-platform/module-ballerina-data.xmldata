@@ -259,3 +259,303 @@ function testRestElementRepeatedAfterAnotherSibling() returns error? {
     record {} b = check parseAsType(check xml:fromString(input));
     test:assertEquals(a, b);
 }
+
+type XmlFieldWithRequiredInt record {
+    int b;
+    xml note?;
+};
+
+type XmlFieldWithAnydataRest record {|
+    int id;
+    xml note?;
+    anydata...;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testXmlFieldKeepsStreamingSemantics() returns error? {
+    XmlFieldWithRequiredInt|error a = parseString("<R><x><b>1</b></x></R>");
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), "required field 'b' not present in XML");
+
+    XmlFieldWithAnydataRest b = check parseString("<R><x><y><id>5</id></y></x><id>1</id></R>");
+    test:assertEquals(b, {id: 1, x: {y: {id: 5}}});
+
+    XmlFieldWithRequiredInt c = check parseString("<R><b>1</b><note><b>2</b></note></R>");
+    test:assertEquals(c, {b: 1, note: xml `<note><b>2</b></note>`});
+}
+
+type XmlAndIntFields record {|
+    xml x;
+    int i;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testXmlFieldContentInParseString() returns error? {
+    string[] inputs = [
+        "<r><x>a<b>1</b>c</x><i>1</i></r>",
+        "<r><x><!--c--><?p d?><a/>t<!--e--></x><i>1</i></r>",
+        "<r><x><![CDATA[<b>]]>&amp;<a at=\"1&lt;&#10;2\"/></x><i>1</i></r>",
+        "<r xmlns:p=\"urn:p\"><x><p:a p:at=\"1\">t</p:a></x><i>1</i></r>",
+        "<r xmlns:p=\"urn:p\"><x xmlns:q=\"urn:q\"><q:a><p:b/></q:a></x><i>1</i></r>",
+        "<r xmlns=\"urn:d\"><x><a/></x><i>1</i></r>",
+        "<r>\n  <x>\n    <a>1</a>\n  </x>\n  <i>1</i>\n</r>"
+    ];
+    foreach string input in inputs {
+        XmlAndIntFields a = check parseString(input);
+        XmlAndIntFields b = check parseAsType(check xml:fromString(input));
+        test:assertEquals(a, b, input);
+        test:assertEquals(a.i, 1, input);
+    }
+
+    XmlAndIntFields c = check parseString("<r><x>a<b>1</b>c</x><i>1</i></r>");
+    test:assertEquals(c, {x: xml `<x>a<b>1</b>c</x>`, i: 1});
+
+    XmlAndIntFields d = check parseString("<r><x><!--c--><?p d?><a/></x><i>1</i></r>");
+    test:assertEquals(d.x, xml `<x><!--c--><?p d?><a/></x>`);
+
+    record {|xml \#content;|} f = check parseString("<r>a&lt;b</r>");
+    test:assertEquals(f, {"#content": xml:createText("a<b")});
+
+    XmlAndIntFields e = check parseString("<r xmlns:p=\"urn:p\"><x><p:a>t</p:a></x><i>1</i></r>");
+    xml:Element pa = <xml:Element>(<xml:Element>e.x).children().elements()[0];
+    test:assertEquals(pa.getName(), "{urn:p}a");
+}
+
+type RepeatedXmlField record {|
+    xml x;
+|};
+
+type ElementArrayField record {|
+    xml:Element[] x;
+    int i;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testRepeatedElementForXmlField() returns error? {
+    string input = "<r><x>1</x><i>1</i><x><a/></x></r>";
+    RepeatedXmlField|error a = parseString(input);
+    RepeatedXmlField|error a2 = parseAsType(check xml:fromString(input));
+    test:assertEquals(describe(a), describe(a2));
+    test:assertTrue(a is Error);
+
+    ElementArrayField b = check parseString(input);
+    test:assertEquals(b, {x: [xml `<x>1</x>`, xml `<x><a/></x>`], i: 1});
+    ElementArrayField b2 = check parseAsType(check xml:fromString(input));
+    test:assertEquals(b, b2);
+
+    NilableElementArray c = check parseString("<r><x>1</x><x/></r>");
+    test:assertEquals(c.x, [xml `<x>1</x>`, xml `<x/>`]);
+    NilableElementArray c2 = check parseAsType(xml `<r><x>1</x><x/></r>`);
+    test:assertEquals(c, c2);
+}
+
+type XmlItem record {|
+    xml x;
+    int id;
+|};
+
+type NestedXmlField record {|
+    XmlItem n;
+    int id;
+|};
+
+type XmlItemRest record {|
+    XmlItem[]...;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testXmlFieldInNestedRecords() returns error? {
+    string input = "<r><n><x><id>9</id></x><id>2</id></n><id>1</id></r>";
+    NestedXmlField a = check parseString(input);
+    test:assertEquals(a, {n: {x: xml `<x><id>9</id></x>`, id: 2}, id: 1});
+    NestedXmlField a2 = check parseAsType(check xml:fromString(input));
+    test:assertEquals(a, a2);
+
+    string restInput = "<r><item><x><id>9</id></x><id>1</id></item><item><x/><id>2</id></item></r>";
+    XmlItemRest b = check parseString(restInput);
+    test:assertEquals(b, {item: [{x: xml `<x><id>9</id></x>`, id: 1}, {x: xml `<x/>`, id: 2}]});
+
+    record {|XmlItem...;|} c = check parseString("<r><item><x>t</x><id>1</id></item></r>");
+    test:assertEquals(c, {item: {x: xml `<x>t</x>`, id: 1}});
+}
+
+type CommentField record {|
+    xml:Comment x;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testElementForNonElementXmlField() {
+    CommentField|error a = parseString("<r><x>1</x></r>");
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), "unsupported input type");
+    CommentField|error b = parseAsType(xml `<r><x>1</x></r>`);
+    test:assertEquals(describe(a), describe(b));
+}
+
+type NilableXmlFieldWithRequiredInt record {
+    int b;
+    xml? note;
+};
+
+type OptionalNilableXmlFieldWithRequiredInt record {
+    int b;
+    xml? note?;
+};
+
+type NilableXmlFieldWithAnydataRest record {|
+    int id;
+    xml? note;
+    anydata...;
+|};
+
+type XmlOrElementField record {|
+    xml|xml:Element x;
+    int i;
+|};
+
+type NilableXmlArrayField record {|
+    xml[]? x;
+    int i;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testXmlUnionFieldKeepsStreamingSemantics() returns error? {
+    OptionalNilableXmlFieldWithRequiredInt|error a = parseString("<R><x><b>1</b></x></R>");
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), "required field 'b' not present in XML");
+
+    NilableXmlFieldWithRequiredInt|error a2 = parseString("<R><x><b>1</b></x></R>");
+    test:assertTrue(a2 is Error);
+    test:assertTrue((<error>a2).message().startsWith("required field '"));
+
+    NilableXmlFieldWithAnydataRest b = check parseString("<R><note/><x><y><id>5</id></y></x><id>1</id></R>");
+    test:assertEquals(b, {id: 1, note: xml `<note/>`, x: {y: {id: 5}}});
+
+    XmlOrElementField c = check parseString("<r><x><a/></x><i>1</i></r>");
+    test:assertEquals(c, {x: xml `<x><a/></x>`, i: 1});
+    XmlOrElementField c2 = check parseAsType(xml `<r><x><a/></x><i>1</i></r>`);
+    test:assertEquals(c, c2);
+
+    NilableXmlArrayField d = check parseString("<r><x>1</x><i>1</i><x/></r>");
+    test:assertEquals(d, {x: [xml `<x>1</x>`, xml `<x/>`], i: 1});
+    NilableXmlArrayField d2 = check parseAsType(xml `<r><x>1</x><i>1</i><x/></r>`);
+    test:assertEquals(d, d2);
+}
+
+type RecursiveUnion ()|int|RecursiveUnion[];
+
+type RecursiveUnionField record {|
+    RecursiveUnion data;
+|};
+
+type ElementContent record {|
+    xml<xml:Element> \#content;
+|};
+
+type XmlTupleField record {|
+    [xml:Element, int] t;
+|};
+
+type DefaultElementArray record {|
+    xml:Element[] x = [];
+|};
+
+type DefaultIntArray record {|
+    int[] x = [];
+|};
+
+type NonEmptyDefaultElementArray record {|
+    xml:Element[] x = [xml `<d1/>`, xml `<d2/>`];
+|};
+
+type NonEmptyDefaultIntArray record {|
+    int[] x = [7, 8, 9];
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testXmlFieldTypeEdgeCases() returns error? {
+    RecursiveUnionField a = check parseString("<R><data>1</data></R>");
+    test:assertEquals(a, {data: 1});
+
+    ElementContent|error b = parseString("<r>abc</r>");
+    test:assertTrue(b is Error);
+    test:assertEquals((<error>b).message(), "field '#content' cannot be converted into the type 'xml<lang.xml:Element>'");
+    ElementContent|error b2 = parseAsType(xml `<r>abc</r>`);
+    test:assertTrue(b2 is Error);
+
+    XmlTupleField|error c = parseString("<r><t/></r>");
+    XmlTupleField|error c2 = parseAsType(xml `<r><t/></r>`);
+    test:assertTrue(c is Error);
+    test:assertEquals(describe(c), describe(c2));
+
+    DefaultElementArray d = check parseString("<r><x/><x>1</x></r>");
+    test:assertEquals(d, {x: [xml `<x/>`, xml `<x>1</x>`]});
+
+    DefaultIntArray e = check parseString("<r><x>1</x><x>2</x></r>");
+    test:assertEquals(e, {x: [1, 2]});
+
+    NonEmptyDefaultElementArray f = check parseString("<r><x/></r>");
+    test:assertEquals(f, {x: [xml `<x/>`]});
+    NonEmptyDefaultIntArray g = check parseString("<r><x>1</x></r>");
+    test:assertEquals(g, {x: [1]});
+    NonEmptyDefaultIntArray h = check parseString("<r></r>");
+    test:assertEquals(h, {x: [7, 8, 9]});
+}
+
+type XmlNode xml:Element|xml:Comment;
+
+type NamedXmlUnionField record {
+    int b;
+    XmlNode|XmlNode[] note?;
+};
+
+type NilableXmlContent record {|
+    xml? \#content;
+|};
+
+type XmlArrayContent record {|
+    xml[] \#content;
+|};
+
+type NilableXmlArrayContent record {|
+    xml[]? \#content;
+|};
+
+type XmlOrXmlArrayContent record {|
+    xml|xml[] \#content;
+|};
+
+function assertSameResult(anydata|error actual, anydata|error expected, string label) {
+    if expected is error {
+        test:assertTrue(actual is Error, label + ": " + describe(actual));
+    } else {
+        test:assertEquals(actual, expected, label);
+    }
+}
+
+@test:Config {groups: ["textAndEmpty"]}
+function testXmlUnionTypesAndContentFields() returns error? {
+    NamedXmlUnionField|error a = parseString("<R><x><b>1</b></x></R>");
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), "required field 'b' not present in XML");
+
+    NamedXmlUnionField b = check parseString("<R><b>1</b><note><a/></note></R>");
+    test:assertEquals(b, {b: 1, note: xml `<note><a/></note>`});
+    assertSameResult(b, parseAsType(xml `<R><b>1</b><note><a/></note></R>`, {}, NamedXmlUnionField), "named");
+    string repeated = "<R><b>1</b><note><a/></note><note/></R>";
+    assertSameResult(parseString(repeated, {}, NamedXmlUnionField),
+            parseAsType(check xml:fromString(repeated), {}, NamedXmlUnionField), "named repeated");
+
+    NilableXmlContent c = check parseString("<r>a&lt;b</r>");
+    test:assertEquals(c, {"#content": xml:createText("a<b")});
+    assertSameResult(c, parseAsType(xml `<r>a&lt;b</r>`, {}, NilableXmlContent), "xml?");
+
+    XmlOrXmlArrayContent d = check parseString("<r>abc</r>");
+    test:assertEquals(d, {"#content": xml `abc`});
+    assertSameResult(d, parseAsType(xml `<r>abc</r>`, {}, XmlOrXmlArrayContent), "xml|xml[]");
+
+    assertSameResult(parseString("<r>abc</r>", {}, XmlArrayContent),
+            parseAsType(xml `<r>abc</r>`, {}, XmlArrayContent), "xml[]");
+    assertSameResult(parseString("<r>abc</r>", {}, NilableXmlArrayContent),
+            parseAsType(xml `<r>abc</r>`, {}, NilableXmlArrayContent), "xml[]?");
+}
