@@ -59,6 +59,9 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9826] An empty element such as `<a/>` for an `int|string` or `""|"A"` field now fails; before, the field was set to `()`, which its type does not allow](https://github.com/ballerina-platform/ballerina-library/issues/9826)
 - [[#10031] A simple-typed field now gets only its element's own text, so `<a>t<x/>u</a>` gives `"tu"` for a `string` field; a child element is an error when `allowDataProjection` is `false`](https://github.com/ballerina-platform/ballerina-library/issues/10031)
 - [[#10031] Text split by a comment or child element now goes into the string member of a union, so `<a>1<!--c-->2</a>` gives `"12"` for an `int|string` field in both APIs](https://github.com/ballerina-platform/ballerina-library/issues/10031)
+- [[#10031] When an element has child elements, `parseAsType` tries the union members that can hold them, such as records, before simple members, so a `string|R` field gets `R` instead of the projected text](https://github.com/ballerina-platform/ballerina-library/issues/10031)
+- [[#9826] `parseString` now fails for an `int`, `float`, `decimal` or `boolean` field whose element has no text, as `parseAsType` does; before, it kept the filler or default value, such as `0`](https://github.com/ballerina-platform/ballerina-library/issues/9826)
+- [[#10003] Blank text around a CDATA section, such as indentation, is dropped in `parseString`, as in `parseAsType`, so `<a>\n  <![CDATA[5]]>\n</a>` gives `5`](https://github.com/ballerina-platform/ballerina-library/issues/10003)
 
 ## [1.7.1] - 2026-10-16
 ### Changed

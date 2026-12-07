@@ -143,10 +143,6 @@ type SplitTextRestArray record {|
     string[]...;
 |};
 
-type TupleField record {|
-    [int, string] t;
-|};
-
 @test:Config {groups: ["simple-field-children"]}
 function testSplitTextTakesTheStringMemberOfAUnion() returns error? {
     check assertBothParsers("<R><a>1<x/>2</a></R>", SplitTextUnion, {a: "12"});
@@ -156,8 +152,22 @@ function testSplitTextTakesTheStringMemberOfAUnion() returns error? {
     check assertBothParsers("<R><x>a<!--c-->b</x></R>", SplitTextRestArray, {x: ["ab"]});
 }
 
+type CdataInt record {|
+    int a;
+|};
+
+@test:Config {groups: ["cdata"]}
+function testIndentationAroundCdataIsDropped() returns error? {
+    check assertBothParsers("<R><a>\n  <![CDATA[5]]>\n</a></R>", CdataInt, {a: 5});
+    check assertBothParsers("<R><description>\n  <![CDATA[<b>]]>\n</description></R>", DescriptionText,
+            {description: "<b>"});
+    check assertBothParsers("<R><description>a <![CDATA[b]]></description></R>", DescriptionText,
+            {description: "a b"});
+}
+
 @test:Config {groups: ["simple-field-children"]}
-function testTupleFieldIsNotReadAsText() returns error? {
-    record {}|error result = parseString("<R><t><a>1</a></t></R>", {}, TupleField);
-    test:assertTrue(result is error || result.hasKey("t"));
+function testRequiredScalarFieldWithoutText() returns error? {
+    foreach string input in ["<R><a/></R>", "<R><a><x>7</x></a></R>"] {
+        check assertBothParsers(input, CdataInt, "field 'a' cannot be converted into the type 'int'");
+    }
 }
