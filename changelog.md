@@ -29,6 +29,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#7547] Fix the namespace mismatch error for SOAP envelopes whose prefix differs from the record's `@Namespace` prefix](https://github.com/ballerina-platform/ballerina-library/issues/7547)
 - [[#7389] Fix `toXml` dropping the namespace of an array field](https://github.com/ballerina-platform/ballerina-library/issues/7389)
 - [[#6689] Fix `toXml` dropping the namespaces of record members of a union-typed array field](https://github.com/ballerina-platform/ballerina-library/issues/6689)
+- [[#7390] Fix `toXml` ignoring the field annotations of an anonymous record and of the record types in it](https://github.com/ballerina-platform/ballerina-library/issues/7390)
 - Fix concurrent `toXml` calls with different `textFieldName` values writing each other's text field name
 
 ### Changed
@@ -36,6 +37,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - With `useSemanticEquality` (the default), an `@Namespace` annotation now matches any prefix bound to its URI. In `parseAsType`, and in `parseString` for targets it converts through an XML tree such as unions, the value is first converted with prefixes matched, as before, so a value that parsed before keeps the same result, and a union member that accepts any element, such as `map<anydata>`, is still chosen over a member whose prefix differs. Only if that conversion fails on a prefix is it repeated with URIs alone, and then each union takes its first member that converts with URIs alone.
 - `toXml` now applies the annotations of the member record type to each record in a union-typed array field, as it already did for a record-typed array field: `@Name` and `@Namespace` on the type, and `@Name`, `@Namespace` and `@Attribute` on its fields
 - `toXml` now names each member of a record array field with `@Namespace` after the field, as it already did for a single record field, instead of the record type's `@Name`, and no longer adds the record type's namespace declarations to it
+- `toXml` now applies `@Name`, `@Namespace` and `@Attribute` to the fields of an anonymous record, as for a named record. The root element is still named as before: a single member becomes the root, otherwise `root`. Attribute fields of the anonymous record go on that root element, so `record {| @Attribute string id; string q; |}` gives `<root id="1"><q>Q</q></root>` instead of `<root><id>1</id><q>Q</q></root>`
 
 ## [1.7.1] - 2026-10-16
 ### Changed

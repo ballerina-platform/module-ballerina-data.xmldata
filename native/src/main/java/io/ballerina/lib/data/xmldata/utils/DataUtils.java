@@ -713,6 +713,14 @@ public class DataUtils {
             jsonArray.append(rootTagName);
             return jsonArray;
         }
+        if (referredType instanceof RecordType) {
+            // An anonymous record has no name for the root element, so only its fields are processed.
+            BArray jsonArray = ValueCreator.createArrayValue(PredefinedTypes.TYPE_JSON_ARRAY);
+            jsonArray.append(addFields(input, describingType, contentFieldName,
+                    ValueCreator.createMapValue(Constants.JSON_MAP_TYPE), true));
+            jsonArray.append(null);
+            return jsonArray;
+        }
         return input;
     }
 
@@ -783,6 +791,11 @@ public class DataUtils {
 
     private static BMap<BString, Object> addFields(BMap<BString, Object> input, Type type, String contentFieldName,
                                                    BMap<BString, Object> recordValue) {
+        return addFields(input, type, contentFieldName, recordValue, false);
+    }
+
+    private static BMap<BString, Object> addFields(BMap<BString, Object> input, Type type, String contentFieldName,
+                                                   BMap<BString, Object> recordValue, boolean keepNilFields) {
         BMap<BString, Object> annotations = ValueCreator.createMapValue();
         BMap<BString, Object> mergedAnnotations;
         if (type instanceof AnnotatableType annotatableType) {
@@ -801,6 +814,9 @@ public class DataUtils {
             String key = entry.getKey().getValue();
             Object value = entry.getValue();
             if (value == null) {
+                if (keepNilFields) {
+                    recordValue.put(entry.getKey(), null);
+                }
                 continue;
             }
             if (fields.containsKey(key)) {
