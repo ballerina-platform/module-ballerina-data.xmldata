@@ -503,26 +503,21 @@ class XmlParser {
     // Reads the text up to the next element boundary. Comments and processing instructions split it into runs;
     // as in parseAsType, blank runs are dropped when there are several. Leaves the reader on the next event.
     private static TextValue readJoinedText(XMLStreamReader xmlStreamReader) throws XMLStreamException {
-        List<String> runs = new ArrayList<>();
-        StringBuilder run = new StringBuilder();
+        TextRuns textRuns = new TextRuns();
         int event = xmlStreamReader.getEventType();
         while (true) {
-            if (event == CHARACTERS || event == CDATA) {
-                run.append(xmlStreamReader.getText());
+            if (event == CHARACTERS) {
+                textRuns.addCharacters(xmlStreamReader.getText());
+            } else if (event == CDATA) {
+                textRuns.addCdata(xmlStreamReader.getText());
             } else if (event == COMMENT || event == PROCESSING_INSTRUCTION) {
-                if (!run.isEmpty()) {
-                    runs.add(run.toString());
-                    run.setLength(0);
-                }
+                textRuns.endRun();
             } else {
                 break;
             }
             event = xmlStreamReader.next();
         }
-        if (!run.isEmpty()) {
-            runs.add(run.toString());
-        }
-        return joinTextRuns(runs);
+        return textRuns.toTextValue();
     }
 
     private static TextValue joinTextRuns(List<String> runs) {
@@ -779,7 +774,13 @@ class XmlParser {
         }
         initializeNextValueBasedOnExpectedType(fieldName, fieldType, temp, currentNode, xmlParserData);
         if (isTextValueType(referredFieldType)) {
-            updateCurrentNodeWithText(readElementText(fieldName, fieldType, xmlParserData), xmlParserData);
+            TextValue textValue = readElementText(fieldName, fieldType, xmlParserData);
+            // A filler value such as 0 for int is already in the record, so the check in endElement misses it.
+            if (textValue.text.isBlank() && DataUtils.isNonNilableScalar(referredFieldType)
+                    && !SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.OPTIONAL)) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, fieldType);
+            }
+            updateCurrentNodeWithText(textValue, xmlParserData);
             endElement(xmlStreamReader, xmlParserData);
         }
     }
@@ -809,25 +810,24 @@ class XmlParser {
     // As in parseAsType, child elements are dropped and, like comments, split the text.
     private TextValue readElementText(String fieldName, Type fieldType, XmlParserData xmlParserData) {
         int startDepth = xmlStreamReader.getDepth();
-        List<String> runs = new ArrayList<>();
-        StringBuilder run = new StringBuilder();
+        TextRuns textRuns = new TextRuns();
         try {
             while (true) {
                 switch (xmlStreamReader.next()) {
-                    case CHARACTERS, CDATA -> run.append(xmlStreamReader.getText());
+                    case CHARACTERS -> textRuns.addCharacters(xmlStreamReader.getText());
+                    case CDATA -> textRuns.addCdata(xmlStreamReader.getText());
                     case START_ELEMENT -> {
                         if (!xmlParserData.allowDataProjection) {
                             throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName,
                                     fieldType);
                         }
-                        endTextRun(runs, run);
+                        textRuns.endRun();
                         skipElement();
                     }
-                    case COMMENT, PROCESSING_INSTRUCTION -> endTextRun(runs, run);
+                    case COMMENT, PROCESSING_INSTRUCTION -> textRuns.endRun();
                     case END_ELEMENT -> {
                         if (xmlStreamReader.getDepth() == startDepth) {
-                            endTextRun(runs, run);
-                            return joinTextRuns(runs);
+                            return textRuns.toTextValue();
                         }
                     }
                     default -> { }
@@ -839,10 +839,48 @@ class XmlParser {
         }
     }
 
-    private static void endTextRun(List<String> runs, StringBuilder run) {
-        if (!run.isEmpty()) {
-            runs.add(run.toString());
-            run.setLength(0);
+    // Within a run, a CDATA section and the text around it are separate pieces. As parseAsType does for the text
+    // items of the element tree, blank pieces such as indentation are dropped when there are several.
+    private static final class TextRuns {
+        private final List<String> runs = new ArrayList<>();
+        private final List<String> pieces = new ArrayList<>();
+        private final StringBuilder piece = new StringBuilder();
+
+        void addCharacters(String text) {
+            piece.append(text);
+        }
+
+        void addCdata(String text) {
+            endPiece();
+            pieces.add(text);
+        }
+
+        void endRun() {
+            endPiece();
+            if (pieces.size() == 1) {
+                runs.add(pieces.get(0));
+            } else if (pieces.size() > 1) {
+                StringBuilder run = new StringBuilder();
+                for (String textPiece : pieces) {
+                    if (!textPiece.isBlank()) {
+                        run.append(textPiece);
+                    }
+                }
+                runs.add(run.toString());
+            }
+            pieces.clear();
+        }
+
+        TextValue toTextValue() {
+            endRun();
+            return joinTextRuns(runs);
+        }
+
+        private void endPiece() {
+            if (!piece.isEmpty()) {
+                pieces.add(piece.toString());
+                piece.setLength(0);
+            }
         }
     }
 

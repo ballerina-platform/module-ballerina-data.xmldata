@@ -1495,7 +1495,8 @@ class XmlTraversal {
                     (BMap<BString, Object>) convertHeterogeneousSequence(newSequence, type, analyzerData);
         }
 
-        // The tree keeps a CDATA section as a text item of its own; as in parseString, adjacent text is one value.
+        // The tree keeps a CDATA section as a text item of its own, so adjacent text is one value. As for text split
+        // by comments, blank items such as indentation around the section are dropped.
         private static List<BXml> mergeAdjacentText(List<BXml> sequence) {
             List<BXml> merged = new ArrayList<>(sequence.size());
             int runStart = 0;
@@ -1508,7 +1509,9 @@ class XmlTraversal {
                 } else if (i - runStart > 1) {
                     StringBuilder text = new StringBuilder();
                     for (BXml textItem : sequence.subList(runStart, i)) {
-                        text.append(textItem.getTextValue());
+                        if (!textItem.getTextValue().isBlank()) {
+                            text.append(textItem.getTextValue());
+                        }
                     }
                     merged.add(ValueCreator.createXmlText(text.toString()));
                 }
@@ -1529,7 +1532,7 @@ class XmlTraversal {
             return getTextContent(xmlItem);
         }
 
-        // As in parseString, the text of a rest element drops its child elements even without data projection.
+        // The text of a rest element drops its child elements even without data projection.
         private List<BXml> getTextContent(BXmlItem xmlItem) {
             List<BXml> content = new ArrayList<>();
             for (BXml child : mergeAdjacentText(xmlItem.getChildrenSeq().getChildrenList())) {
