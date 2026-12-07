@@ -58,6 +58,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9504] `parseString` now drops blank text runs between markup, so `<a>a<!--c--> </a>` gives `"a"` instead of `"a "`](https://github.com/ballerina-platform/ballerina-library/issues/9504)
 - [[#9826] An empty element such as `<a/>` for an `int|string` or `""|"A"` field now fails; before, the field was set to `()`, which its type does not allow](https://github.com/ballerina-platform/ballerina-library/issues/9826)
 - [[#10031] A simple-typed field now gets only its element's own text, so `<a>t<x/>u</a>` gives `"tu"` for a `string` field; a child element is an error when `allowDataProjection` is `false`](https://github.com/ballerina-platform/ballerina-library/issues/10031)
+- [[#10031] Text split by a comment or child element now goes into the string member of a union, so `<a>1<!--c-->2</a>` gives `"12"` for an `int|string` field in both APIs](https://github.com/ballerina-platform/ballerina-library/issues/10031)
 
 ## [1.7.1] - 2026-10-16
 ### Changed

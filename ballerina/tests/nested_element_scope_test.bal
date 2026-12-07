@@ -130,3 +130,34 @@ function testUnionFieldPrefersTheMemberThatHoldsChildElements() returns error? {
     check assertBothParsers("<R><a><x>1</x></a></R>", SimpleOrRecord, {a: {x: 1}});
     check assertBothParsers("<R><a>t</a></R>", SimpleOrRecord, {a: "t"});
 }
+
+type SplitTextUnion record {|
+    int|string a;
+|};
+
+type SplitTextUnionArray record {|
+    (int|string)[] s;
+|};
+
+type SplitTextRestArray record {|
+    string[]...;
+|};
+
+type TupleField record {|
+    [int, string] t;
+|};
+
+@test:Config {groups: ["simple-field-children"]}
+function testSplitTextTakesTheStringMemberOfAUnion() returns error? {
+    check assertBothParsers("<R><a>1<x/>2</a></R>", SplitTextUnion, {a: "12"});
+    check assertBothParsers("<R><a>1<!--c-->2</a></R>", SplitTextUnion, {a: "12"});
+    check assertBothParsers("<R><a>12</a></R>", SplitTextUnion, {a: 12});
+    check assertBothParsers("<R><s>1<!--c-->2</s><s>3</s></R>", SplitTextUnionArray, {s: ["12", 3]});
+    check assertBothParsers("<R><x>a<!--c-->b</x></R>", SplitTextRestArray, {x: ["ab"]});
+}
+
+@test:Config {groups: ["simple-field-children"]}
+function testTupleFieldIsNotReadAsText() returns error? {
+    record {}|error result = parseString("<R><t><a>1</a></t></R>", {}, TupleField);
+    test:assertTrue(result is error || result.hasKey("t"));
+}

@@ -225,11 +225,11 @@ class XmlTraversal {
                     if (!(DataUtils.isXMLArrayType(type) || TypeTags.isXMLTypeTag(type.getTag()))) {
                         convertElement((BXmlItem) xml, analyzerData);
                     } else {
-                        convertXml(xml, type.getTag(), analyzerData);
+                        convertXml(xml, type.getTag(), analyzerData, false);
                     }
                 }
                 case SEQUENCE -> convertSequence((BXmlSequence) xml, type, analyzerData);
-                case TEXT -> convertXml(xml, TypeTags.STRING_TAG, analyzerData);
+                case TEXT -> convertXml(xml, TypeTags.STRING_TAG, analyzerData, false);
             }
 
             return analyzerData.currentNode;
@@ -255,7 +255,7 @@ class XmlTraversal {
         }
 
         @SuppressWarnings("unchecked")
-        private void convertXml(BXml xml, int typeTag, XmlAnalyzerData analyzerData) {
+        private void convertXml(BXml xml, int typeTag, XmlAnalyzerData analyzerData, boolean isSplitText) {
             Field currentField = analyzerData.currentField;
             BMap<BString, Object> mapValue = analyzerData.currentNode;
             boolean isText = typeTag == TypeTags.STRING_TAG;
@@ -287,6 +287,7 @@ class XmlTraversal {
 
             fieldType = TypeUtils.getReferredType(fieldType);
             BString fieldName = StringUtils.fromString(currentField.getFieldName());
+            boolean splitText = isSplitText && !DataUtils.isXmlTextType(fieldType);
             Object value = mapValue.get(fieldName);
             if (value instanceof BArray array && !fieldName.getValue().equals(textFieldName)
                     && DataUtils.isPastClosedArraySize(array.getType(), fieldName.getValue(), analyzerData)) {
@@ -299,7 +300,11 @@ class XmlTraversal {
                         if (!(value instanceof BArray) && memberType.getTag() == TypeTags.ARRAY_TAG) {
                             continue;
                         }
-                        convertedValue = convertXmlValue(xml, isText, memberType);
+                        if (splitText && !DataUtils.canHoldString(DataUtils.getArrayMemberOrType(memberType))) {
+                            continue;
+                        }
+                        Type textType = splitText ? DataUtils.getSplitTextType(memberType) : memberType;
+                        convertedValue = convertXmlValue(xml, isText, textType);
                         fieldType = memberType;
                         break;
                     } catch (Exception ex) {
@@ -310,7 +315,8 @@ class XmlTraversal {
                     throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, fieldType);
                 }
             } else {
-                convertedValue = convertXmlValue(xml, isText, fieldType);
+                Type textType = splitText ? DataUtils.getSplitTextType(fieldType) : fieldType;
+                convertedValue = convertXmlValue(xml, isText, textType);
             }
 
             if (value instanceof BArray) {
@@ -1296,7 +1302,7 @@ class XmlTraversal {
                                 TypeCreator.createField(restType, analyzerData.textFieldName, SymbolFlags.REQUIRED);
                         analyzerData.nodesStack.push(analyzerData.currentNode);
                         analyzerData.currentNode = nextValue;
-                        traverseChildrenInRestScope(xmlItem, getRestMemberType(restType), analyzerData);
+                        traverseChildrenInRestScope(xmlItem, DataUtils.getArrayMemberOrType(restType), analyzerData);
                         analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
                         return;
                     }
@@ -1321,7 +1327,7 @@ class XmlTraversal {
             analyzerData.nodesStack.push(analyzerData.currentNode);
             analyzerData.currentNode = nextValue;
             handleAttributesRest(xmlItem, nextValue, restType, useSemanticEquality);
-            traverseChildrenInRestScope(xmlItem, getRestMemberType(restType), analyzerData);
+            traverseChildrenInRestScope(xmlItem, DataUtils.getArrayMemberOrType(restType), analyzerData);
             analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
         }
 
@@ -1339,17 +1345,12 @@ class XmlTraversal {
                             TypeCreator.createField(restType, analyzerData.textFieldName, SymbolFlags.REQUIRED);
                     analyzerData.nodesStack.push(analyzerData.currentNode);
                     analyzerData.currentNode = nextValue;
-                    traverseChildrenInRestScope(xmlItem, getRestMemberType(restType), analyzerData);
+                    traverseChildrenInRestScope(xmlItem, DataUtils.getArrayMemberOrType(restType), analyzerData);
                     analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
                     return;
                 }
             }
             convertSequence(getTextContent(xmlItem), restType, analyzerData);
-        }
-
-        private static Type getRestMemberType(Type restType) {
-            return restType.getTag() == TypeTags.ARRAY_TAG
-                    ? TypeUtils.getReferredType(((ArrayType) restType).getElementType()) : restType;
         }
 
         private void convertToJsonOrAnydataAsRestType(BXmlItem xmlItem, BString bElementName, Type restType,
@@ -1474,7 +1475,7 @@ class XmlTraversal {
             return merged;
         }
 
-        // A simple value is the element's own text. Child elements are dropped and, like comments, split the text.
+        // As in parseString, child elements are dropped and, like comments, split the text.
         private List<BXml> getTextContent(BXmlItem xmlItem, String fieldName, Type fieldType,
                                           XmlAnalyzerData analyzerData) {
             if (!analyzerData.allowDataProjection && hasChildElements(xmlItem)) {
@@ -1494,7 +1495,7 @@ class XmlTraversal {
             return content;
         }
 
-        // An element with child elements tries the members that can hold them before those that would drop them.
+        // Members that keep the child elements go before those that would drop them.
         private List<Type> getMembersInMatchOrder(BXmlItem xmlItem, UnionType unionType) {
             List<Type> memberTypes = unionType.getMemberTypes();
             if (!hasChildElements(xmlItem)) {
@@ -1540,10 +1541,10 @@ class XmlTraversal {
         }
 
         private Object handleCommentInMiddleOfText(List<BXml> sequence, Type type, XmlAnalyzerData analyzerData) {
-            if (!DataUtils.isStringValueAssignable(getRestMemberType(type).getTag())) {
+            if (!DataUtils.canHoldString(DataUtils.getArrayMemberOrType(type))) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, type, PredefinedTypes.TYPE_STRING);
             }
-            convertXml(Concat.concat(sequence.toArray()), TypeTags.STRING_TAG, analyzerData);
+            convertXml(Concat.concat(sequence.toArray()), TypeTags.STRING_TAG, analyzerData, true);
             return analyzerData.currentNode;
         }
 

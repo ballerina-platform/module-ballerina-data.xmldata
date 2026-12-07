@@ -516,6 +516,17 @@ public class DataUtils {
         return typeTag == TypeTags.STRING_TAG || typeTag == TypeTags.ANYDATA_TAG || typeTag == TypeTags.JSON_TAG;
     }
 
+    public static Type getArrayMemberOrType(Type type) {
+        type = TypeUtils.getReferredType(type);
+        return type.getTag() == TypeTags.ARRAY_TAG
+                ? TypeUtils.getReferredType(((ArrayType) type).getElementType()) : type;
+    }
+
+    // Text split by markup only fits string types, so a union takes it as its string member.
+    public static Type getSplitTextType(Type type) {
+        return getArrayMemberOrType(type).getTag() == TypeTags.UNION_TAG ? PredefinedTypes.TYPE_STRING : type;
+    }
+
     public static boolean canHoldString(Type type) {
         if (type.getTag() == TypeTags.UNION_TAG) {
             return ((UnionType) type).getMemberTypes().stream()
