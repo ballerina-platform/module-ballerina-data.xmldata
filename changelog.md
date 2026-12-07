@@ -38,6 +38,9 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9910] Fix `parseString` leaving an `xml` field as `()` or failing when its element has content](https://github.com/ballerina-platform/ballerina-library/issues/9910)
 - [[#9826] Fix `parseString` and `parseAsType` leaving a required field as `()` when its element is empty and its type cannot hold `()`](https://github.com/ballerina-platform/ballerina-library/issues/9826)
 - [[#10002] Fix `parseAsType` returning escaped text for string fields](https://github.com/ballerina-platform/ballerina-library/issues/10002)
+- [[#10003] Fix `parseAsType` failing for an `int` or `int[]` field whose element text contains a CDATA section](https://github.com/ballerina-platform/ballerina-library/issues/10003)
+- [[#10030] Fix `parseAsType` matching record fields against elements nested in undeclared elements](https://github.com/ballerina-platform/ballerina-library/issues/10030)
+- [[#10031] Fix `parseString` and `parseAsType` moving a child element of a simple-typed field to the enclosing record](https://github.com/ballerina-platform/ballerina-library/issues/10031)
 
 ### Changed
 - [[#9506] Return an error naming the attribute when the value of a required `@xmldata:Attribute` field does not convert to its type, instead of setting the field to a filler value. As before, a value that does not convert leaves an optional attribute field out, keeps a default value, and gives `()` for a nilable attribute field](https://github.com/ballerina-platform/ballerina-library/issues/9506)
@@ -54,6 +57,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#10002] `parseAsType` now returns unescaped text, so `a&lt;b` becomes `a<b` and a CDATA section keeps `<b>` instead of `&lt;b&gt;`](https://github.com/ballerina-platform/ballerina-library/issues/10002)
 - [[#9504] `parseString` now drops blank text runs between markup, so `<a>a<!--c--> </a>` gives `"a"` instead of `"a "`](https://github.com/ballerina-platform/ballerina-library/issues/9504)
 - [[#9826] An empty element such as `<a/>` for an `int|string` or `""|"A"` field now fails; before, the field was set to `()`, which its type does not allow](https://github.com/ballerina-platform/ballerina-library/issues/9826)
+- [[#10031] A simple-typed field now gets only its element's own text, so `<a>t<x/>u</a>` gives `"tu"` for a `string` field; a child element is an error when `allowDataProjection` is `false`](https://github.com/ballerina-platform/ballerina-library/issues/10031)
 
 ## [1.7.1] - 2026-10-16
 ### Changed
