@@ -385,3 +385,16 @@ function testRootTextSegmentsInStrictMode() {
     record {int b;}|error b = parseAsType(xml `<A>first<b>1</b>second</A>`, {allowDataProjection: false});
     test:assertTrue(b is Error);
 }
+
+@test:Config {groups: ["restProjection"]}
+function testAttributesKeptForUnionRestWithRecordMember() {
+    record {|string|record {}...;|}|error a = parseString(string `<A><k a="1">x</k></A>`);
+    test:assertEquals(a, {"k": {"a": "1", "#content": "x"}});
+    record {|string|record {}...;|}|error b = parseAsType(xml `<A><k a="1">x</k></A>`);
+    test:assertEquals(b, {"k": {"a": "1", "#content": "x"}});
+
+    record {|string|record {}...;|}|error c = parseString(string `<A><k>x</k></A>`);
+    test:assertEquals(c, {"k": "x"});
+    record {|string|record {}...;|}|error d = parseAsType(xml `<A><k>x</k></A>`);
+    test:assertEquals(d, {"k": "x"});
+}

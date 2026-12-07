@@ -650,8 +650,8 @@ class XmlTraversal {
         @SuppressWarnings("unchecked")
         private void convertToRestType(BXmlItem xmlItem, Type restType, XmlAnalyzerData analyzerData) {
             String elemName = xmlItem.getQName().getLocalPart();
-            if (DataUtils.isSimpleValueType(restType) && hasChildElements(xmlItem)) {
-                // An element with child elements cannot be a value of a simple rest type.
+            boolean isSimpleRestType = DataUtils.isSimpleValueType(restType);
+            if (isSimpleRestType && hasChildElements(xmlItem)) {
                 if (analyzerData.allowDataProjection) {
                     return;
                 }
@@ -659,11 +659,13 @@ class XmlTraversal {
             }
             analyzerData.currentField = TypeCreator.createField(restType, elemName, SymbolFlags.PUBLIC);
             BMap<BString, Object> mapValue = analyzerData.currentNode;
-            checkRestTypeAndConvert(xmlItem, elemName, restType, restType, mapValue, analyzerData);
+            checkRestTypeAndConvert(xmlItem, elemName, restType, restType, mapValue, analyzerData, isSimpleRestType);
         }
 
+        // isSimpleRestType is checked against the declared rest type, since a union rest type is tried per member.
         private void checkRestTypeAndConvert(BXmlItem xmlItem, String elemName, Type restType, Type elementType,
-                                             BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
+                                             BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData,
+                                             boolean isSimpleRestType) {
             restType = TypeUtils.getReferredType(restType);
             elementType = TypeUtils.getReferredType(elementType);
             switch (elementType.getTag()) {
@@ -685,10 +687,10 @@ class XmlTraversal {
                     }
 
                     checkRestTypeAndConvert(xmlItem, elemName, restType, ((ArrayType) restType).getElementType(),
-                            mapValue, analyzerData);
+                            mapValue, analyzerData, isSimpleRestType);
                 }
                 case TypeTags.UNION_TAG -> checkRestTypeAndConvertForUnionTypes(xmlItem, elemName, restType,
-                        elementType, mapValue, analyzerData);
+                        elementType, mapValue, analyzerData, isSimpleRestType);
                 case TypeTags.NULL_TAG -> {
                     if (!isEmptyElement(xmlItem)) {
                         throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, elemName,
@@ -707,12 +709,14 @@ class XmlTraversal {
                 default -> {
                     BString bElementName = StringUtils.fromString(elemName);
                     if (hasRestValue(mapValue, bElementName)) {
-                        handleArrayValueForRestType(xmlItem, elemName, restType, mapValue, analyzerData);
+                        handleArrayValueForRestType(xmlItem, elemName, restType, mapValue, analyzerData,
+                                isSimpleRestType);
                         return;
                     }
 
                     if (isNextElementContent(xmlItem)) {
-                        convertContentToRestType(xmlItem, bElementName, restType, mapValue, analyzerData);
+                        convertContentToRestType(xmlItem, bElementName, restType, mapValue, analyzerData,
+                                isSimpleRestType);
                         return;
                     }
 
@@ -737,7 +741,8 @@ class XmlTraversal {
         }
 
         private void checkRestTypeAndConvertForUnionTypes(BXmlItem xmlItem, String elemName,
-                  Type restType, Type elementType, BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
+                  Type restType, Type elementType, BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData,
+                  boolean isSimpleRestType) {
             boolean isRestTypeUnion = restType.getTag() == TypeTags.UNION_TAG;
             XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
             BString bElemName = StringUtils.fromString(elemName);
@@ -751,7 +756,7 @@ class XmlTraversal {
                 }
                 try {
                     checkRestTypeAndConvert(xmlItem, elemName, isRestTypeUnion ? memberType : restType,
-                            memberType, mapValue, analyzerData);
+                            memberType, mapValue, analyzerData, isSimpleRestType);
                     return;
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
@@ -769,7 +774,8 @@ class XmlTraversal {
         }
 
         private void handleArrayValueForRestType(BXmlItem xmlItem, String elemName, Type restType,
-                                                 BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
+                                                 BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData,
+                                                 boolean isSimpleRestType) {
             BString bElementName = StringUtils.fromString(elemName);
             Object currentElement = mapValue.get(bElementName);
             boolean useSemanticEquality = analyzerData.useSemanticEquality;
@@ -787,7 +793,7 @@ class XmlTraversal {
             }
 
             if (isNextElementContent(xmlItem)) {
-                if (isElementHasAttributes(xmlItem) && !DataUtils.isSimpleValueType(restType)) {
+                if (isElementHasAttributes(xmlItem) && !isSimpleRestType) {
                     BMap<BString, Object> nextValue =
                             ValueCreator.createMapValue(DataUtils.getMapTypeFromConstraintType(restType));
                     handleAttributesRest(xmlItem, nextValue, restType, useSemanticEquality);
@@ -845,8 +851,9 @@ class XmlTraversal {
         }
 
         private void convertContentToRestType(BXmlItem xmlItem, BString bElementName, Type restType,
-                                              BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
-            if (isElementHasAttributes(xmlItem) && !DataUtils.isSimpleValueType(restType)) {
+                                              BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData,
+                                              boolean isSimpleRestType) {
+            if (isElementHasAttributes(xmlItem) && !isSimpleRestType) {
                 BMap<BString, Object> nextValue =
                         ValueCreator.createMapValue(DataUtils.getMapTypeFromConstraintType(restType));
                 handleAttributesRest(xmlItem, nextValue, restType, analyzerData.useSemanticEquality);
