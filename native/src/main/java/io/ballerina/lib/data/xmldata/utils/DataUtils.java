@@ -38,6 +38,7 @@ import io.ballerina.runtime.api.types.TupleType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.types.UnionType;
+import io.ballerina.runtime.api.utils.JsonUtils;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.utils.ValueUtils;
@@ -45,6 +46,7 @@ import io.ballerina.runtime.api.values.BArray;
 import io.ballerina.runtime.api.values.BError;
 import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BString;
+import io.ballerina.runtime.api.values.BTable;
 import io.ballerina.runtime.api.values.BTypedesc;
 import io.ballerina.runtime.api.values.BXml;
 import io.ballerina.stdlib.constraint.Constraints;
@@ -713,11 +715,11 @@ public class DataUtils {
             jsonArray.append(rootTagName);
             return jsonArray;
         }
-        if (referredType instanceof RecordType) {
+        Type impliedType = TypeUtils.getImpliedType(describingType);
+        if (impliedType instanceof RecordType && !isXmlValueMap(input)) {
             // An anonymous record has no name for the root element, so only its fields are processed.
             BArray jsonArray = ValueCreator.createArrayValue(PredefinedTypes.TYPE_JSON_ARRAY);
-            jsonArray.append(addFields(input, describingType, contentFieldName,
-                    ValueCreator.createMapValue(Constants.JSON_MAP_TYPE), true));
+            jsonArray.append(addFields(input, impliedType, contentFieldName));
             jsonArray.append(null);
             return jsonArray;
         }
@@ -789,13 +791,19 @@ public class DataUtils {
         return addFields(input, type, contentFieldName, ValueCreator.createMapValue(Constants.JSON_MAP_TYPE));
     }
 
-    private static BMap<BString, Object> addFields(BMap<BString, Object> input, Type type, String contentFieldName,
-                                                   BMap<BString, Object> recordValue) {
-        return addFields(input, type, contentFieldName, recordValue, false);
+    // toXml writes a map of xml values as the elements themselves.
+    private static boolean isXmlValueMap(BMap<BString, Object> input) {
+        for (Object value : input.values()) {
+            if (!(value instanceof BXml) && !(value instanceof BArray array
+                    && TypeUtils.getReferredType(array.getElementType()).getTag() == TypeTags.XML_TAG)) {
+                return false;
+            }
+        }
+        return !input.isEmpty();
     }
 
     private static BMap<BString, Object> addFields(BMap<BString, Object> input, Type type, String contentFieldName,
-                                                   BMap<BString, Object> recordValue, boolean keepNilFields) {
+                                                   BMap<BString, Object> recordValue) {
         BMap<BString, Object> annotations = ValueCreator.createMapValue();
         BMap<BString, Object> mergedAnnotations;
         if (type instanceof AnnotatableType annotatableType) {
@@ -814,10 +822,11 @@ public class DataUtils {
             String key = entry.getKey().getValue();
             Object value = entry.getValue();
             if (value == null) {
-                if (keepNilFields) {
-                    recordValue.put(entry.getKey(), null);
-                }
                 continue;
+            }
+            if (value instanceof BTable) {
+                // As toJson does, a table is written as the array of its rows.
+                value = JsonUtils.convertToJson(value);
             }
             if (fields.containsKey(key)) {
                 processRecordField(fields.get(key).getFieldType(), mergedAnnotations, recordValue, entry, key, value,
@@ -1056,7 +1065,11 @@ public class DataUtils {
                                       BMap<BString, Object> record, Object value, RecordType childType,
                                       String contentFieldName) {
         BMap<BString, Object> parentRecordAnnotations = ValueCreator.createMapValue(Constants.JSON_MAP_TYPE);
-        BMap<BString, Object> annotation = childType.getAnnotations();
+        // A copy, as the annotations of the field would otherwise stay on the record type for later calls.
+        BMap<BString, Object> annotation = ValueCreator.createMapValue();
+        for (Map.Entry<BString, Object> entry : childType.getAnnotations().entrySet()) {
+            annotation.put(entry.getKey(), entry.getValue());
+        }
         if (!parentAnnotations.isEmpty()) {
             annotation.merge(getFieldNamespaceAndNameAnnotations(key, parentAnnotations), true);
             processSubRecordAnnotation(parentAnnotations, parentRecordAnnotations);

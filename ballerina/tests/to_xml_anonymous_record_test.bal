@@ -85,18 +85,52 @@ function testAnonymousRecordAttributesGoOnTheRoot() returns error? {
 }
 
 @test:Config {groups: ["toXmlAnonymous"]}
-function testAnonymousRecordKeepsNilFields() returns error? {
-    record {|
-        string? n;
-        string q;
-    |} anon = {n: (), q: "Q"};
-    test:assertEquals(check toXml(anon), xml `<root><n/><q>Q</q></root>`);
-}
-
-@test:Config {groups: ["toXmlAnonymous"]}
 function testAnonymousRecordWithArrayOfNamespacedRecords() returns error? {
     record {|
         AnonNamespacedInner[] item;
     |} anon = {item: [{c: "C1", a: "A1"}, {c: "C2", a: "A2"}]};
     test:assertEquals(check toXml(anon), xml `<root><item><c:c xmlns:c="http://example3.com/">C1</c:c><a:a xmlns:a="http://example1.com/">A1</a:a></item><item><c:c xmlns:c="http://example3.com/">C2</c:c><a:a xmlns:a="http://example1.com/">A2</a:a></item></root>`);
+}
+
+type AnonNamedAttributeOnly record {|
+    @Attribute
+    string id;
+|};
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAttributeOnlyNamedRecord() returns error? {
+    AnonNamedAttributeOnly value = {id: "1"};
+    test:assertEquals(check toXml(value), xml `<AnonNamedAttributeOnly id="1"/>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordDropsNilFieldsLikeANamedRecord() returns error? {
+    record {| string? n; string q; |} nil = {n: (), q: "Q"};
+    test:assertEquals(check toXml(nil), xml `<q>Q</q>`);
+    record {| record {| string? n; string q; |} inner; |} nestedNil = {inner: {n: (), q: "Q"}};
+    test:assertEquals(check toXml(nestedNil), xml `<inner><q>Q</q></inner>`);
+    record {| @Attribute string? id; string q; |} nilAttribute = {id: (), q: "Q"};
+    test:assertEquals(check toXml(nilAttribute), xml `<q>Q</q>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordOfXmlValues() returns error? {
+    record {| xml a; |} single = {a: xml `<b/>`};
+    test:assertEquals(check toXml(single), xml `<root><a><b/></a></root>`);
+    record {| xml[] a; |} array = {a: [xml `<b/>`, xml `<c/>`]};
+    test:assertEquals(check toXml(array), xml `<root><a><b/></a><a><c/></a></root>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordWithTableAndRestFields() returns error? {
+    record {| table<map<string>> t; |} tableField = {t: table [{a: "1"}, {a: "2"}]};
+    test:assertEquals(check toXml(tableField), xml `<root><t><a>1</a></t><t><a>2</a></t></root>`);
+    record {| string q; anydata...; |} rest = {q: "Q", "r": {s: "S"}};
+    test:assertEquals(check toXml(rest), xml `<root><q>Q</q><r><s>S</s></r></root>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordAttributeWithUserAttributePrefix() returns error? {
+    record {| @Attribute string id; string q; |} value = {id: "1", q: "Q"};
+    test:assertEquals(check toXml(value, {attributePrefix: "@"}), xml `<root id="1"><q>Q</q></root>`);
 }

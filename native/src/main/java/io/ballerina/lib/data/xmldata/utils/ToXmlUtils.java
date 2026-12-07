@@ -69,7 +69,7 @@ public class ToXmlUtils {
             BString rootTagBstring =
                     StringUtils.fromString(rootTag == null ? Constants.EMPTY_STRING : rootTag.toString());
 
-            if (!isSingleRecordMember(jsonValue) || isAttributeOnlyRecord(jsonValue)) {
+            if (!isSingleRecordMember(jsonValue) || isAttributeOnlyRecord(jsonValue, referredType)) {
                 addNamespaces(allNamespaces, getNamespacesMap(jsonValue, options, getEmptyStringMap()));
                 return getElementFromRecordMember(
                         rootTag == null ? StringUtils.fromString(Constants.ROOT) : rootTagBstring,
@@ -556,10 +556,14 @@ public class ToXmlUtils {
         return recordType.getName();
     }
 
-    // The attributes of an anonymous record go on the root element, as there is no member to take them.
-    private static boolean isAttributeOnlyRecord(Object node) {
-        return node instanceof BMap<?, ?> mapNode && mapNode.size() == 1
-                && mapNode.getKeys()[0].toString().startsWith(ATTRIBUTE_PREFIX.getValue());
+    // An attribute with no element to hold it goes on the root element.
+    private static boolean isAttributeOnlyRecord(Object node, Type type) {
+        if (!(node instanceof BMap<?, ?> mapNode) || mapNode.size() != 1
+                || !(TypeUtils.getImpliedType(type) instanceof RecordType recordType)) {
+            return false;
+        }
+        String key = mapNode.getKeys()[0].toString();
+        return key.startsWith(ATTRIBUTE_PREFIX.getValue()) && !recordType.getFields().containsKey(key);
     }
 
     public static boolean isSingleRecordMember(Object node) {
@@ -730,8 +734,12 @@ public class ToXmlUtils {
             return (long) startIndex;
         }
 
-        int location = userAttributePrefixStr.equals(Constants.EMPTY_STRING) ? keyStr.indexOf("_")
+        int location = userAttributePrefixStr.equals(Constants.EMPTY_STRING) ? -1
                 : keyStr.indexOf(userAttributePrefixStr);
+        if (location == -1) {
+            // An @Attribute field has the internal prefix only.
+            location = keyStr.indexOf("_");
+        }
         if (location != -1) {
             startIndex = location + 1;
         }
