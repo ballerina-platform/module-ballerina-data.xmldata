@@ -29,8 +29,8 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#7547] Fix the namespace mismatch error for SOAP envelopes whose prefix differs from the record's `@Namespace` prefix](https://github.com/ballerina-platform/ballerina-library/issues/7547)
 - [[#7389] Fix `toXml` dropping the namespace of an array field](https://github.com/ballerina-platform/ballerina-library/issues/7389)
 - [[#6689] Fix `toXml` dropping the namespaces of record members of a union-typed array field](https://github.com/ballerina-platform/ballerina-library/issues/6689)
-- [[#7390] Fix `toXml` ignoring the field annotations of an anonymous record and of the record types in it](https://github.com/ballerina-platform/ballerina-library/issues/7390)
 - Fix concurrent `toXml` calls with different `textFieldName` values writing each other's text field name
+- [[#7390] Fix `toXml` ignoring the field annotations of an anonymous record and of the record types in it](https://github.com/ballerina-platform/ballerina-library/issues/7390)
 
 ### Changed
 - [[#9506] Return an error naming the attribute when the value of a required `@xmldata:Attribute` field does not convert to its type, instead of setting the field to a filler value. As before, a value that does not convert leaves an optional attribute field out, keeps a default value, and gives `()` for a nilable attribute field](https://github.com/ballerina-platform/ballerina-library/issues/9506)

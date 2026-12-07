@@ -1,4 +1,4 @@
-// Copyright (c) 2023, WSO2 LLC. (https://www.wso2.com).
+// Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com).
 //
 // WSO2 LLC. licenses this file to you under the Apache License,
 // Version 2.0 (the "License"); you may not use this file except
@@ -133,4 +133,23 @@ function testAnonymousRecordWithTableAndRestFields() returns error? {
 function testAnonymousRecordAttributeWithUserAttributePrefix() returns error? {
     record {| @Attribute string id; string q; |} value = {id: "1", q: "Q"};
     test:assertEquals(check toXml(value, {attributePrefix: "@"}), xml `<root id="1"><q>Q</q></root>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordEdgeValues() returns error? {
+    record {| table<map<string>>[] ts; |} tableArray = {ts: [table [{a: "1"}]]};
+    map<anydata> sameAsMap = {ts: [table [{a: "1"}]]};
+    test:assertEquals(check toXml(tableArray), check toXml(sameAsMap));
+    record {| xml:Element[] a; |} elements = {a: [xml `<b/>`, xml `<c/>`]};
+    test:assertEquals(check toXml(elements), xml `<root><a><b/></a><a><c/></a></root>`);
+    record {| @Attribute string id; xml x; |} attributeAndXml = {id: "1", x: xml `<b/>`};
+    test:assertEquals(check toXml(attributeAndXml), xml `<root id="1"><x>&lt;b/&gt;</x></root>`);
+    record {} open = {"attribute_x": "v"};
+    map<anydata> openAsMap = {"attribute_x": "v"};
+    xml|Error openResult = toXml(open);
+    xml|Error mapResult = toXml(openAsMap);
+    test:assertEquals(openResult is error ? openResult.message() : openResult,
+            mapResult is error ? mapResult.message() : mapResult);
+    record {| @Attribute string max; |} prefixInName = {max: "1"};
+    test:assertEquals(check toXml(prefixInName, {attributePrefix: "a"}), xml `<root max="1"/>`);
 }

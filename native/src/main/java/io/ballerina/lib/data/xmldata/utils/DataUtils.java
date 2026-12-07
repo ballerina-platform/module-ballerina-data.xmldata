@@ -46,7 +46,6 @@ import io.ballerina.runtime.api.values.BArray;
 import io.ballerina.runtime.api.values.BError;
 import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BString;
-import io.ballerina.runtime.api.values.BTable;
 import io.ballerina.runtime.api.values.BTypedesc;
 import io.ballerina.runtime.api.values.BXml;
 import io.ballerina.stdlib.constraint.Constraints;
@@ -681,7 +680,8 @@ public class DataUtils {
         return referredType.getTag() == TypeTags.XML_TEXT_TAG;
     }
 
-    public static Object getModifiedRecord(BMap<BString, Object> input, BString textFieldName, BTypedesc type) {
+    public static Object getModifiedRecord(BMap<BString, Object> input, BString textFieldName, BTypedesc type,
+                                           boolean isXmlValueMap) {
         Type describingType = type.getDescribingType();
         Type referredType = TypeUtils.getReferredType(describingType);
         String contentFieldName = textFieldName.getValue();
@@ -716,10 +716,11 @@ public class DataUtils {
             return jsonArray;
         }
         Type impliedType = TypeUtils.getImpliedType(describingType);
-        if (impliedType instanceof RecordType && !isXmlValueMap(input)) {
-            // An anonymous record has no name for the root element, so only its fields are processed.
+        if (impliedType instanceof RecordType && !isXmlValueMap) {
+            // An anonymous record has no name for the root element, so only its fields are processed. Values
+            // the fields leave as they are, such as tables, are converted as before.
             BArray jsonArray = ValueCreator.createArrayValue(PredefinedTypes.TYPE_JSON_ARRAY);
-            jsonArray.append(addFields(input, impliedType, contentFieldName));
+            jsonArray.append(JsonUtils.convertToJson(addFields(input, impliedType, contentFieldName)));
             jsonArray.append(null);
             return jsonArray;
         }
@@ -791,17 +792,6 @@ public class DataUtils {
         return addFields(input, type, contentFieldName, ValueCreator.createMapValue(Constants.JSON_MAP_TYPE));
     }
 
-    // toXml writes a map of xml values as the elements themselves.
-    private static boolean isXmlValueMap(BMap<BString, Object> input) {
-        for (Object value : input.values()) {
-            if (!(value instanceof BXml) && !(value instanceof BArray array
-                    && TypeUtils.getReferredType(array.getElementType()).getTag() == TypeTags.XML_TAG)) {
-                return false;
-            }
-        }
-        return !input.isEmpty();
-    }
-
     private static BMap<BString, Object> addFields(BMap<BString, Object> input, Type type, String contentFieldName,
                                                    BMap<BString, Object> recordValue) {
         BMap<BString, Object> annotations = ValueCreator.createMapValue();
@@ -823,10 +813,6 @@ public class DataUtils {
             Object value = entry.getValue();
             if (value == null) {
                 continue;
-            }
-            if (value instanceof BTable) {
-                // As toJson does, a table is written as the array of its rows.
-                value = JsonUtils.convertToJson(value);
             }
             if (fields.containsKey(key)) {
                 processRecordField(fields.get(key).getFieldType(), mergedAnnotations, recordValue, entry, key, value,
@@ -1025,6 +1011,17 @@ public class DataUtils {
     }
 
     @SuppressWarnings("unchecked")
+    public static boolean hasAttributeField(RecordType recordType) {
+        BMap<BString, Object> annotations = recordType.getAnnotations();
+        for (String fieldName : recordType.getFields().keySet()) {
+            if (isAttributeField(StringUtils.fromString(Constants.FIELD + fieldName.replaceAll(
+                    Constants.RECORD_FIELD_NAME_ESCAPE_CHAR_REGEX, "\\\\$0")), annotations)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isAttributeField(BString annotationKey, BMap<BString, Object> annotations) {
         if (!annotations.containsKey(annotationKey)) {
             return false;
