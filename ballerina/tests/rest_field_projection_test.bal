@@ -350,6 +350,15 @@ function testUnionOfSimpleAndRecordRestTypeAsOnMain() returns error? {
 }
 
 @test:Config {groups: ["restProjection"]}
+function testSameNamedAttributesForDeclaredField() returns error? {
+    string input = string `<A xmlns:p="u1" xmlns:q="u2" p:id="1" q:id="2"/>`;
+    record {string id;}|error a = parseString(input);
+    test:assertEquals(a, {id: "1"});
+    record {string id;}|error b = parseAsType(check xml:fromString(input));
+    test:assertEquals(b, {id: "1"});
+}
+
+@test:Config {groups: ["restProjection"]}
 function testContentForArrayRestType() {
     record {|string[]...;|}|error a = parseString("<R a=\"x\"><b>1</b></R>");
     test:assertEquals(a, {"b": ["1"]});
