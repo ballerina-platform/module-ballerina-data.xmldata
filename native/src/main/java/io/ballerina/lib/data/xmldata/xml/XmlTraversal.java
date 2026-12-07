@@ -523,7 +523,8 @@ class XmlTraversal {
                     if (TypeTags.isXMLTypeTag(currentFieldType.getTag())) {
                         traverseXml(xmlItem, currentFieldType, analyzerData);
                     } else {
-                        traverseXml(xmlItem.getChildrenSeq(), currentFieldType, analyzerData);
+                        convertSequence(getTextContent(xmlItem, fieldName, currentFieldType, analyzerData),
+                                currentFieldType, analyzerData);
                     }
                 }
             }
@@ -926,14 +927,15 @@ class XmlTraversal {
                         elementType, mapValue, analyzerData);
                 case TypeTags.XML_TAG, TypeTags.XML_ELEMENT_TAG, TypeTags.XML_TEXT_TAG -> traverseXml(xmlItem,
                         fieldType, analyzerData);
-                default -> traverseXml(xmlItem.getChildrenSeq(), fieldType, analyzerData);
+                default -> convertSequence(getTextContent(xmlItem, fieldName, fieldType, analyzerData), fieldType,
+                        analyzerData);
             }
         }
 
         private void convertToUnionMemberType(BXmlItem xmlItem, String fieldName, ArrayType fieldType,
                       Type elementType, BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
             XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
-            for (Type memberType: ((UnionType) elementType).getMemberTypes()) {
+            for (Type memberType: getMembersInMatchOrder(xmlItem, (UnionType) elementType)) {
                 memberType = TypeUtils.getReferredType(memberType);
                 if (memberType.getTag() == TypeTags.ERROR_TAG) {
                     continue;
@@ -1472,6 +1474,15 @@ class XmlTraversal {
             return merged;
         }
 
+        // A simple value is the element's own text. Child elements are dropped and, like comments, split the text.
+        private List<BXml> getTextContent(BXmlItem xmlItem, String fieldName, Type fieldType,
+                                          XmlAnalyzerData analyzerData) {
+            if (!analyzerData.allowDataProjection && hasChildElements(xmlItem)) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, fieldType);
+            }
+            return getTextContent(xmlItem);
+        }
+
         // As in parseString, the text of a rest element drops its child elements even without data projection.
         private List<BXml> getTextContent(BXmlItem xmlItem) {
             List<BXml> content = new ArrayList<>();
@@ -1481,6 +1492,29 @@ class XmlTraversal {
                 }
             }
             return content;
+        }
+
+        // An element with child elements tries the members that can hold them before those that would drop them.
+        private List<Type> getMembersInMatchOrder(BXmlItem xmlItem, UnionType unionType) {
+            List<Type> memberTypes = unionType.getMemberTypes();
+            if (!hasChildElements(xmlItem)) {
+                return memberTypes;
+            }
+            List<Type> orderedTypes = new ArrayList<>(memberTypes.size());
+            memberTypes.stream().filter(type -> canHoldChildElements(TypeUtils.getReferredType(type)))
+                    .forEach(orderedTypes::add);
+            memberTypes.stream().filter(type -> !canHoldChildElements(TypeUtils.getReferredType(type)))
+                    .forEach(orderedTypes::add);
+            return orderedTypes;
+        }
+
+        private static boolean hasChildElements(BXmlItem xmlItem) {
+            for (BXml child : xmlItem.getChildrenSeq().getChildrenList()) {
+                if (child.getNodeType() == XmlNodeType.ELEMENT) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private Object convertHeterogeneousSequence(List<BXml> sequence, Type type, XmlAnalyzerData analyzerData) {

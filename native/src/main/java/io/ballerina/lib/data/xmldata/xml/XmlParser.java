@@ -345,8 +345,12 @@ class XmlParser {
 
     @SuppressWarnings("unchecked")
     private void readText(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData) throws XMLStreamException {
+        updateCurrentNodeWithText(readJoinedText(xmlStreamReader), xmlParserData);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void updateCurrentNodeWithText(TextValue textValue, XmlParserData xmlParserData) {
         Field currentField = xmlParserData.currentField;
-        TextValue textValue = readJoinedText(xmlStreamReader);
         String text = textValue.text;
 
         if (text.strip().isBlank()
@@ -516,7 +520,10 @@ class XmlParser {
         if (!run.isEmpty()) {
             runs.add(run.toString());
         }
+        return joinTextRuns(runs);
+    }
 
+    private static TextValue joinTextRuns(List<String> runs) {
         TextValue textValue = new TextValue();
         if (runs.size() == 1) {
             textValue.text = runs.get(0);
@@ -769,6 +776,70 @@ class XmlParser {
             return;
         }
         initializeNextValueBasedOnExpectedType(fieldName, fieldType, temp, currentNode, xmlParserData);
+        if (isTextValueType(referredFieldType)) {
+            updateCurrentNodeWithText(readElementText(fieldName, fieldType, xmlParserData), xmlParserData);
+            endElement(xmlStreamReader, xmlParserData);
+        }
+    }
+
+    private static boolean isTextValueType(Type type) {
+        return isTextValueType(type, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    private static boolean isTextValueType(Type type, Set<Type> visitedTypes) {
+        type = TypeUtils.getReferredType(type);
+        if (!visitedTypes.add(type)) {
+            return false;
+        }
+        boolean result = switch (type.getTag()) {
+            case TypeTags.ARRAY_TAG -> isTextValueType(((ArrayType) type).getElementType(), visitedTypes);
+            case TypeTags.UNION_TAG -> ((UnionType) type).getMemberTypes().stream()
+                    .allMatch(memberType -> isTextValueType(memberType, visitedTypes));
+            default -> !TypeTags.isXMLTypeTag(type.getTag()) && DataUtils.isSimpleType(type);
+        };
+        visitedTypes.remove(type);
+        return result;
+    }
+
+    // Reads the text of the element at the reader up to its end tag. As in parseAsType, child elements are dropped
+    // and, like comments, split the text into runs.
+    private TextValue readElementText(String fieldName, Type fieldType, XmlParserData xmlParserData) {
+        int startDepth = xmlStreamReader.getDepth();
+        List<String> runs = new ArrayList<>();
+        StringBuilder run = new StringBuilder();
+        try {
+            while (true) {
+                switch (xmlStreamReader.next()) {
+                    case CHARACTERS, CDATA -> run.append(xmlStreamReader.getText());
+                    case START_ELEMENT -> {
+                        if (!xmlParserData.allowDataProjection) {
+                            throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName,
+                                    fieldType);
+                        }
+                        endTextRun(runs, run);
+                        skipElement();
+                    }
+                    case COMMENT, PROCESSING_INSTRUCTION -> endTextRun(runs, run);
+                    case END_ELEMENT -> {
+                        if (xmlStreamReader.getDepth() == startDepth) {
+                            endTextRun(runs, run);
+                            return joinTextRuns(runs);
+                        }
+                    }
+                    default -> { }
+                }
+            }
+        } catch (XMLStreamException e) {
+            handleXMLStreamException(e);
+            return null;
+        }
+    }
+
+    private static void endTextRun(List<String> runs, StringBuilder run) {
+        if (!run.isEmpty()) {
+            runs.add(run.toString());
+            run.setLength(0);
+        }
     }
 
     private boolean isChildOfCurrentRestElement(XmlParserData xmlParserData) {

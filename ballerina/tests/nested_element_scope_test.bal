@@ -90,3 +90,43 @@ function testFieldsDoNotMatchElementsInsideUndeclaredMixedContent() returns erro
     check assertBothParsers("<R><x a=\"1\">t<b>1</b></x><b>2</b></R>", ScopedOpen,
             {b: 2, x: {a: 1, "#content": "t", b: 1}});
 }
+
+type SimpleFieldWithChild record {
+    string a;
+    int b;
+};
+
+type SimpleMember record {|
+    int x;
+|};
+
+type SimpleOrRecord record {|
+    string|SimpleMember a;
+|};
+
+@test:Config {groups: ["simple-field-children"]}
+function testSimpleFieldKeepsItsOwnText() returns error? {
+    check assertBothParsers("<R><a>t<x/>u</a><b>1</b></R>", SimpleFieldWithChild, {a: "tu", b: 1});
+    check assertBothParsers("<R><a>t<x><a>z</a></x>u</a><b>1</b></R>", SimpleFieldWithChild, {a: "tu", b: 1});
+    check assertBothParsers("<R><description>Hello <b>w</b>!</description></R>", DescriptionText,
+            {description: "Hello !"});
+}
+
+@test:Config {groups: ["simple-field-children"]}
+function testSimpleArrayMemberKeepsItsOwnText() returns error? {
+    check assertBothParsers("<R><s>a<x>q</x>b</s><s>c</s></R>", SplitTextStrings, {s: ["ab", "c"]});
+    check assertBothParsers("<R><n>1<x/></n><n><x/>2</n></R>", SplitTextInts, {n: [1, 2]});
+    check assertBothParsers("<R><n>1<x/>2</n></R>", SplitTextInts, "invalid type expected 'int[]' but found 'string'");
+}
+
+@test:Config {groups: ["simple-field-children"]}
+function testSimpleFieldWithChildWithoutProjection() returns error? {
+    check assertBothParsers("<R><a>t<x/>u</a><b>1</b></R>", SimpleFieldWithChild,
+            "field 'a' cannot be converted into the type 'string'", options = {allowDataProjection: false});
+}
+
+@test:Config {groups: ["simple-field-children"]}
+function testUnionFieldPrefersTheMemberThatHoldsChildElements() returns error? {
+    check assertBothParsers("<R><a><x>1</x></a></R>", SimpleOrRecord, {a: {x: 1}});
+    check assertBothParsers("<R><a>t</a></R>", SimpleOrRecord, {a: "t"});
+}
