@@ -98,8 +98,8 @@ class XmlParser {
     }
 
     private XMLStreamReader xmlStreamReader;
-    public static final String PARSE_ERROR = "failed to parse xml";
-    public static final String PARSE_ERROR_PREFIX = PARSE_ERROR + ": ";
+    public static final String PARSE_ERROR = DiagnosticLog.PARSE_ERROR;
+    public static final String PARSE_ERROR_PREFIX = DiagnosticLog.PARSE_ERROR_PREFIX;
 
     XmlParser(Reader stringReader) {
         try {
@@ -127,9 +127,7 @@ class XmlParser {
                 try {
                     xmlValue = XmlUtils.parse(xmlStr);
                 } catch (BError e) {
-                    String message = e.getMessage();
-                    return DiagnosticLog.createXmlError(
-                            message.startsWith(PARSE_ERROR) ? message : PARSE_ERROR_PREFIX + message, e);
+                    return DiagnosticLog.toParseError(e);
                 }
                 return XmlTraversal.traverse(xmlValue, options, type);
             }

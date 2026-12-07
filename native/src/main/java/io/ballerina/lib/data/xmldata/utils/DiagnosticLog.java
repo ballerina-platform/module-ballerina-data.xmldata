@@ -33,6 +33,8 @@ import java.util.ResourceBundle;
  * @since 0.1.0
  */
 public class DiagnosticLog {
+    public static final String PARSE_ERROR = "failed to parse xml";
+    public static final String PARSE_ERROR_PREFIX = PARSE_ERROR + ": ";
     private static final String ERROR_PREFIX = "error";
     private static final String ERROR = "Error";
     private static final ResourceBundle MESSAGES = ResourceBundle.getBundle("error", Locale.getDefault());
@@ -53,6 +55,12 @@ public class DiagnosticLog {
             return error;
         }
         return createXmlError(DataUtils.getPrintableErrorMsg(error), error);
+    }
+
+    public static BError toParseError(BError error) {
+        String message = error.getMessage();
+        return createXmlError(message.startsWith(PARSE_ERROR) ? message
+                : PARSE_ERROR_PREFIX + message, error);
     }
 
     public static BError createXmlError(String message) {
