@@ -792,6 +792,10 @@ class XmlTraversal {
                 arrayValue = (BArray) currentElement;
             }
 
+            if (isSimpleRestType && isEmptyElement(xmlItem)) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, elemName, restType);
+            }
+
             if (isNextElementContent(xmlItem)) {
                 if (isElementHasAttributes(xmlItem) && !isSimpleRestType) {
                     BMap<BString, Object> nextValue =

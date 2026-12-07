@@ -257,6 +257,67 @@ function testEmptyElementInSimpleRest() returns error? {
 }
 
 @test:Config {groups: ["restProjection"]}
+function testEmptyElementInSimpleArrayRest() returns error? {
+    string[] inputs = ["<A><b/></A>", "<A><b x=\"1\"/></A>", "<A><b>1</b><b x=\"1\"/></A>",
+        "<A><b x=\"1\"/><b>2</b></A>", "<A><b> </b><b>2</b></A>"];
+    foreach boolean allowDataProjection in [true, false] {
+        SourceOptions options = {allowDataProjection};
+        foreach string input in inputs {
+            xml xmlInput = check xml:fromString(input);
+            record {|string[]...;|}|error a = parseString(input, options);
+            test:assertTrue(a is Error, input);
+            test:assertEquals((<error>a).message(), "field 'b' cannot be converted into the type 'string[]'");
+            record {|string[]...;|}|error b = parseAsType(xmlInput, options);
+            test:assertTrue(b is Error, input);
+            test:assertEquals((<error>b).message(), "field 'b' cannot be converted into the type 'string[]'");
+
+            record {|int[]...;|}|error c = parseString(input, options);
+            test:assertTrue(c is Error, input);
+            test:assertEquals((<error>c).message(), "field 'b' cannot be converted into the type 'int[]'");
+            record {|int[]...;|}|error d = parseAsType(xmlInput, options);
+            test:assertTrue(d is Error, input);
+            test:assertEquals((<error>d).message(), "field 'b' cannot be converted into the type 'int[]'");
+        }
+    } on fail error err {
+        test:assertFail(err.message());
+    }
+}
+
+@test:Config {groups: ["restProjection"]}
+function testEmptyElementInNilableArrayRest() returns error? {
+    map<anydata> cases = {
+        "<A><b/></A>": {"b": [()]},
+        "<A><b x=\"1\"/><b>2</b></A>": {"b": [(), 2]},
+        "<A><b>1</b><b x=\"1\"/></A>": {"b": [1, ()]},
+        "<A><b> </b><b>2</b></A>": {"b": [(), 2]}
+    };
+    foreach boolean allowDataProjection in [true, false] {
+        SourceOptions options = {allowDataProjection};
+        foreach [string, anydata] [input, expected] in cases.entries() {
+            record {|int?[]...;|}|error a = parseString(input, options);
+            test:assertEquals(a, expected, input);
+            record {|int?[]...;|}|error b = parseAsType(check xml:fromString(input), options);
+            test:assertEquals(b, expected, input);
+        }
+    } on fail error err {
+        test:assertFail(err.message());
+    }
+}
+
+@test:Config {groups: ["restProjection"]}
+function testAttributesKeptForUnionRestWithRecordMember() {
+    record {|string|record {}...;|}|error a = parseString(string `<A><k a="1">x</k></A>`);
+    test:assertEquals(a, {"k": {"a": "1", "#content": "x"}});
+    record {|string|record {}...;|}|error b = parseAsType(xml `<A><k a="1">x</k></A>`);
+    test:assertEquals(b, {"k": {"a": "1", "#content": "x"}});
+
+    record {|string|record {}...;|}|error c = parseString(string `<A><k>x</k></A>`);
+    test:assertEquals(c, {"k": "x"});
+    record {|string|record {}...;|}|error d = parseAsType(xml `<A><k>x</k></A>`);
+    test:assertEquals(d, {"k": "x"});
+}
+
+@test:Config {groups: ["restProjection"]}
 function testContentForArrayRestType() {
     record {|string[]...;|}|error a = parseString("<R a=\"x\"><b>1</b></R>");
     test:assertEquals(a, {"b": ["1"]});
@@ -384,17 +445,4 @@ function testRootTextSegmentsInStrictMode() {
     test:assertTrue(a is Error);
     record {int b;}|error b = parseAsType(xml `<A>first<b>1</b>second</A>`, {allowDataProjection: false});
     test:assertTrue(b is Error);
-}
-
-@test:Config {groups: ["restProjection"]}
-function testAttributesKeptForUnionRestWithRecordMember() {
-    record {|string|record {}...;|}|error a = parseString(string `<A><k a="1">x</k></A>`);
-    test:assertEquals(a, {"k": {"a": "1", "#content": "x"}});
-    record {|string|record {}...;|}|error b = parseAsType(xml `<A><k a="1">x</k></A>`);
-    test:assertEquals(b, {"k": {"a": "1", "#content": "x"}});
-
-    record {|string|record {}...;|}|error c = parseString(string `<A><k>x</k></A>`);
-    test:assertEquals(c, {"k": "x"});
-    record {|string|record {}...;|}|error d = parseAsType(xml `<A><k>x</k></A>`);
-    test:assertEquals(d, {"k": "x"});
 }

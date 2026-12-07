@@ -102,6 +102,7 @@ class XmlParser {
     private DepthTrackingStreamReader xmlStreamReader;
     private Object restValueBeforeElement = NO_REST_VALUE;
     private long restArrayLengthBeforeElement;
+    private boolean isSimpleRestElementOpen;
     private BString pendingRepeatedRestField;
     public static final String PARSE_ERROR = DiagnosticLog.PARSE_ERROR;
     public static final String PARSE_ERROR_PREFIX = DiagnosticLog.PARSE_ERROR_PREFIX;
@@ -1082,10 +1083,12 @@ class XmlParser {
     private void saveRestValue(BString fieldName, BMap<BString, Object> node) {
         restValueBeforeElement = node.containsKey(fieldName) ? node.get(fieldName) : NO_REST_VALUE;
         restArrayLengthBeforeElement = restValueBeforeElement instanceof BArray bArray ? bArray.getLength() : 0;
+        isSimpleRestElementOpen = true;
     }
 
     private void restoreRestValue(BString fieldName, BMap<BString, Object> node) {
         pendingRepeatedRestField = null;
+        isSimpleRestElementOpen = false;
         if (restValueBeforeElement == NO_REST_VALUE) {
             node.remove(fieldName);
             return;
@@ -1120,12 +1123,10 @@ class XmlParser {
                     TypeUtils.getReferredType(xmlParserData.restTypes.peek()), pendingRepeatedRestField.getValue());
         }
         QualifiedName elemQName = getElementName(xmlStreamReader, xmlParserData.useSemanticEquality);
-        Type restType = TypeUtils.getReferredType(xmlParserData.restTypes.peek());
-        BString fieldName = StringUtils.fromString(elemQName.getLocalPart());
-        if (DataUtils.isSimpleValueType(restType) && restType.getTag() != TypeTags.ARRAY_TAG
-                && xmlParserData.currentNode.get(fieldName) instanceof BMap) {
-            // The placeholder map of an element without text is not a value of a simple rest type.
-            throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, restType);
+        if (isSimpleRestElementOpen) {
+            isSimpleRestElementOpen = false;
+            handleEmptySimpleRestElement(StringUtils.fromString(elemQName.getLocalPart()),
+                    TypeUtils.getReferredType(xmlParserData.restTypes.peek()), xmlParserData.currentNode);
         }
         if (xmlParserData.siblings.contains(elemQName) && !xmlParserData.siblings.get(elemQName)) {
             xmlParserData.siblings.put(elemQName, true);
@@ -1155,6 +1156,23 @@ class XmlParser {
             return true;
         }
         return false;
+    }
+
+    // An element without text leaves the placeholder map, or no new array member, in a simple rest field.
+    private void handleEmptySimpleRestElement(BString fieldName, Type restType, BMap<BString, Object> node) {
+        Object value = node.get(fieldName);
+        if (value instanceof BArray array) {
+            if (array.getLength() > restArrayLengthBeforeElement) {
+                return;
+            }
+            if (restType instanceof ArrayType arrayType && arrayType.getElementType().isNilable()) {
+                array.append(null);
+                return;
+            }
+        } else if (!(value instanceof BMap)) {
+            return;
+        }
+        throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, restType);
     }
 
     private boolean isEndOfRestField(XmlParserData xmlParserData) {
