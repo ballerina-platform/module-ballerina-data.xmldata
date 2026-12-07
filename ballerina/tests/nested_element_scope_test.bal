@@ -62,3 +62,31 @@ function testCommentSplitTextOfArrayMembers() returns error? {
     check assertBothParsers("<R><n>5<!--c-->6</n></R>", SplitTextInts,
             "invalid type expected 'int[]' but found 'string'");
 }
+
+type ScopedOpen record {
+    int b;
+};
+
+type ScopedIdWithRest record {|
+    int id;
+    anydata...;
+|};
+
+@test:Config {groups: ["nested-scope"]}
+function testFieldsDoNotMatchElementsInsideUndeclaredElements() returns error? {
+    check assertBothParsers("<R><x><b>1</b></x></R>", ScopedOpen, "required field 'b' not present in XML");
+    check assertBothParsers("<R><x><y><id>5</id></y></x><id>1</id></R>", ScopedIdWithRest,
+            {id: 1, x: {y: {id: 5}}});
+    check assertBothParsers("<R><x><b>1</b></x><b>2</b></R>", ScopedOpen, {b: 2, x: {b: 1}});
+    check assertBothParsers("<R><x><b>1</b></x><x><b>3</b></x><b>2</b></R>", ScopedOpen,
+            {b: 2, x: [{b: 1}, {b: 3}]});
+}
+
+@test:Config {groups: ["nested-scope"]}
+function testFieldsDoNotMatchElementsInsideUndeclaredMixedContent() returns error? {
+    check assertBothParsers("<R><x>t<b>1</b></x><b>2</b></R>", ScopedOpen, {b: 2, x: "t"});
+    check assertBothParsers("<R><x>t<b>1</b></x><b>2</b></R>", ScopedOpen, {b: 2, x: "t"},
+            options = {allowDataProjection: false});
+    check assertBothParsers("<R><x a=\"1\">t<b>1</b></x><b>2</b></R>", ScopedOpen,
+            {b: 2, x: {a: 1, "#content": "t", b: 1}});
+}

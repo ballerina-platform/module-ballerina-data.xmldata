@@ -1339,12 +1339,12 @@ class XmlTraversal {
                                 TypeCreator.createField(restType, analyzerData.textFieldName, SymbolFlags.REQUIRED);
                         analyzerData.nodesStack.push(analyzerData.currentNode);
                         analyzerData.currentNode = nextValue;
-                        traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+                        traverseChildrenInRestScope(xmlItem, getRestMemberType(restType), analyzerData);
                         analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
                         return;
                     }
                 }
-                traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+                convertSequence(getTextContent(xmlItem), restType, analyzerData);
                 return;
             }
             BMap<BString, Object> nextValue =
@@ -1364,24 +1364,7 @@ class XmlTraversal {
             analyzerData.nodesStack.push(analyzerData.currentNode);
             analyzerData.currentNode = nextValue;
             handleAttributesRest(xmlItem, nextValue, restType, useSemanticEquality);
-
-            analyzerData.fieldHierarchy.push(new QualifiedNameMap<>(new HashMap<>()));
-            analyzerData.visitedFieldHierarchy.push(new QualifiedNameMap<>(new HashMap<>()));
-            analyzerData.xsdModelGroupInfo.push(new HashMap<>());
-            analyzerData.xmlElementInfo.push(new HashMap<>());
-            analyzerData.arrayIndexes.push(new HashMap<>());
-            if (restType.getTag() == TypeTags.ARRAY_TAG) {
-                Type memberType = ((ArrayType) restType).getElementType();
-                analyzerData.restTypes.push(memberType);
-                traverseXml(xmlItem.getChildrenSeq(), memberType, analyzerData);
-            } else {
-                analyzerData.restTypes.push(restType);
-                traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
-            }
-            analyzerData.fieldHierarchy.pop();
-            analyzerData.visitedFieldHierarchy.pop();
-            analyzerData.restTypes.pop();
-            analyzerData.arrayIndexes.pop();
+            traverseChildrenInRestScope(xmlItem, getRestMemberType(restType), analyzerData);
             analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
         }
 
@@ -1399,12 +1382,12 @@ class XmlTraversal {
                             TypeCreator.createField(restType, analyzerData.textFieldName, SymbolFlags.REQUIRED);
                     analyzerData.nodesStack.push(analyzerData.currentNode);
                     analyzerData.currentNode = nextValue;
-                    traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+                    traverseChildrenInRestScope(xmlItem, getRestMemberType(restType), analyzerData);
                     analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
                     return;
                 }
             }
-            traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+            convertSequence(getTextContent(xmlItem), restType, analyzerData);
         }
 
         private static Type getRestMemberType(Type restType) {
@@ -1420,7 +1403,7 @@ class XmlTraversal {
             analyzerData.nodesStack.push(analyzerData.currentNode);
             analyzerData.currentNode = nextValue;
             handleAttributesRest(xmlItem, nextValue, restType, analyzerData.useSemanticEquality);
-            traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+            traverseChildrenInRestScope(xmlItem, restType, analyzerData);
             analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
         }
 
@@ -1431,6 +1414,14 @@ class XmlTraversal {
                 }
             }
             return true;
+        }
+
+        // The children of an element that maps to no field match only the rest type, not the enclosing record.
+        private void traverseChildrenInRestScope(BXmlItem xmlItem, Type restType, XmlAnalyzerData analyzerData) {
+            updateNextMap(restType, analyzerData);
+            analyzerData.arrayIndexes.push(new HashMap<>());
+            traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+            DataUtils.popExpectedTypeStacks(analyzerData);
         }
 
         private boolean isElementHasAttributes(BXmlItem xmlItem) {
@@ -1524,6 +1515,17 @@ class XmlTraversal {
                 runStart = i + 1;
             }
             return merged;
+        }
+
+        // As in parseString, the text of a rest element drops its child elements even without data projection.
+        private List<BXml> getTextContent(BXmlItem xmlItem) {
+            List<BXml> content = new ArrayList<>();
+            for (BXml child : mergeAdjacentText(xmlItem.getChildrenSeq().getChildrenList())) {
+                if (child.getNodeType() != XmlNodeType.ELEMENT) {
+                    content.add(child);
+                }
+            }
+            return content;
         }
 
         private Object convertHeterogeneousSequence(List<BXml> sequence, Type type, XmlAnalyzerData analyzerData) {
