@@ -381,7 +381,8 @@ class XmlParser {
         BString bFieldName = StringUtils.fromString(fieldName);
         Type fieldType = TypeUtils.getReferredType(currentField.getFieldType());
 
-        if (textValue.isCommentInTheMiddle && !DataUtils.canHoldString(fieldType)
+        if (textValue.isCommentInTheMiddle && !DataUtils.canHoldString(fieldType.getTag() == TypeTags.ARRAY_TAG
+                ? TypeUtils.getReferredType(((ArrayType) fieldType).getElementType()) : fieldType)
                 && !DataUtils.isXmlTextType(fieldType)) {
             throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, fieldType, PredefinedTypes.TYPE_STRING);
         }
