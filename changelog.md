@@ -48,6 +48,11 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - The compiler plugin id is now `data.xmldata-compiler-plugin`. It was `constraint-compiler-plugin`, the same id as the plugin of `ballerina/constraint`, which this package now depends on
 - All elements of a union-typed field now take the first member, in declared order, that holds every one of them, in both `parseString` and `parseAsType`; if none does, the conversion fails. A member that would drop elements, such as `int[0]` or a closed array shorter than the element count, is used only when no other member fits and data projection is allowed. `parseString` now reads a single element for `int[]|string` as `[100]`, not `"100"`, as `parseAsType` already did. To see every element of such a field, `parseString` and `parseStream` now read a record with a field whose type is a union of an array and another member other than `()`, or a union with a tuple member or a closed-array member other than `T[N]?`, into an XML tree before converting it, as they already did for unions with record members. A closed array member that ends with an empty slot its member type does not allow gives way to the next member that holds the elements read, so `T[2]|T` takes `T` for a single element, also in a field of an `@Sequence` or `@Choice` group
 
+### Changed
+- [[#10002] `parseAsType` now returns unescaped text, so `a&lt;b` becomes `a<b` and a CDATA section keeps `<b>` instead of `&lt;b&gt;`](https://github.com/ballerina-platform/ballerina-library/issues/10002)
+- [[#9504] `parseString` now drops blank text runs between markup, so `<a>a<!--c--> </a>` gives `"a"` instead of `"a "`](https://github.com/ballerina-platform/ballerina-library/issues/9504)
+- [[#9826] An empty element such as `<a/>` for an `int|string` or `""|"A"` field now fails; before, the field was set to `()`, which its type does not allow](https://github.com/ballerina-platform/ballerina-library/issues/9826)
+
 ## [1.7.1] - 2026-10-16
 ### Changed
 
