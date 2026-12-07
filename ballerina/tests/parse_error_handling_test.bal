@@ -31,6 +31,9 @@ function testMalformedXmlWithUnionTarget() {
 
     UnionOfRecordsField|error bytes = trap parseBytes("<r><r><a>1</a></r>".toBytes());
     assertParseError(bytes);
+
+    UnionOfRecordsField|error streamed = trap parseStream(["<r><r>".toBytes(), "<a>1</a></r>".toBytes()].toStream());
+    assertParseError(streamed);
 }
 
 function assertParseError(anydata|error result) {
@@ -104,17 +107,22 @@ function testFixedLengthArrayRestFieldDoesNotConvertExtraElements() {
     test:assertEquals((<error>r3).message(), "array size is not compatible with the expected size");
 }
 
-type NonSimpleFixedLengthRest record {|
+type JsonFixedLengthRest record {|
     int x;
-    map<int>[1]...;
+    json[1]...;
 |};
 
+// https://github.com/ballerina-platform/ballerina-library/issues/10027
+@test:Config {groups: ["parseErrors"], enable: false}
+function testFixedLengthJsonRestField() {
+    JsonFixedLengthRest|error result = parseString("<r><x>1</x><y><a>1</a></y></r>");
+    test:assertEquals(result, {x: 1, "y": [{a: 1}]});
+}
+
 @test:Config {groups: ["parseErrors"]}
-function testWrappedRuntimeErrorKeepsDetailMessage() {
-    NonSimpleFixedLengthRest|error result = trap parseString("<r><x>1</x><y><a>1</a></y></r>");
+function testModuleErrorIsNotWrapped() {
+    PersonWithName|error result = parseString("<p><name>x</name><age>1</age></p>", {allowDataProjection: false});
     test:assertTrue(result is Error);
-    string message = (<error>result).message();
-    test:assertTrue(message.startsWith("{ballerina/lang.array}IndexOutOfRange"), message);
-    test:assertTrue(message.includes("array index out of range: index: 1, size: 1"), message);
-    test:assertFalse((<error>result).cause() is Error);
+    test:assertEquals((<error>result).message(), "undefined field 'age' in record 'data.xmldata:PersonWithName'");
+    test:assertTrue((<error>result).cause() is ());
 }
