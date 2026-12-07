@@ -793,6 +793,13 @@ class XmlTraversal {
             }
 
             if (isSimpleRestType && isEmptyElement(xmlItem)) {
+                if (restType instanceof ArrayType arrayType && !arrayType.getElementType().isNilable()) {
+                    // Skipped, so the next member of the same name takes this index.
+                    HashMap<String, Integer> indexes = analyzerData.arrayIndexes.peek();
+                    indexes.put(elemName, indexes.get(elemName) - 1);
+                    return;
+                }
+                // The nil member of a nilable member type takes the element.
                 throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, elemName, restType);
             }
 

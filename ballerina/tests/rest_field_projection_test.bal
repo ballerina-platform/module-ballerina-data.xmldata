@@ -263,26 +263,28 @@ function testEmptyElementInSimpleRest() returns error? {
 }
 
 @test:Config {groups: ["restProjection"]}
-function testEmptyElementInSimpleArrayRest() returns error? {
-    string[] inputs = ["<A><b/></A>", "<A><b x=\"1\"/></A>", "<A><b>1</b><b x=\"1\"/></A>",
-        "<A><b x=\"1\"/><b>2</b></A>", "<A><b> </b><b>2</b></A>"];
+function testEmptyElementSkippedInSimpleArrayRest() returns error? {
+    map<[anydata, anydata]> cases = {
+        "<A><b/></A>": [{"b": []}, {"b": []}],
+        "<A><b x=\"1\"/></A>": [{"b": []}, {"b": []}],
+        "<A><b>1</b><b x=\"1\"/></A>": [{"b": ["1"]}, {"b": [1]}],
+        "<A><b/><b>2</b></A>": [{"b": ["2"]}, {"b": [2]}],
+        "<A><b x=\"1\"/><b>2</b></A>": [{"b": ["2"]}, {"b": [2]}],
+        "<A><b> </b><b>2</b><b/><b>3</b></A>": [{"b": ["2", "3"]}, {"b": [2, 3]}]
+    };
     foreach boolean allowDataProjection in [true, false] {
         SourceOptions options = {allowDataProjection};
-        foreach string input in inputs {
+        foreach [string, [anydata, anydata]] [input, [expectedStrings, expectedInts]] in cases.entries() {
             xml xmlInput = check xml:fromString(input);
             record {|string[]...;|}|error a = parseString(input, options);
-            test:assertTrue(a is Error, input);
-            test:assertEquals((<error>a).message(), "field 'b' cannot be converted into the type 'string[]'");
+            test:assertEquals(a, expectedStrings, input);
             record {|string[]...;|}|error b = parseAsType(xmlInput, options);
-            test:assertTrue(b is Error, input);
-            test:assertEquals((<error>b).message(), "field 'b' cannot be converted into the type 'string[]'");
+            test:assertEquals(b, expectedStrings, input);
 
             record {|int[]...;|}|error c = parseString(input, options);
-            test:assertTrue(c is Error, input);
-            test:assertEquals((<error>c).message(), "field 'b' cannot be converted into the type 'int[]'");
+            test:assertEquals(c, expectedInts, input);
             record {|int[]...;|}|error d = parseAsType(xmlInput, options);
-            test:assertTrue(d is Error, input);
-            test:assertEquals((<error>d).message(), "field 'b' cannot be converted into the type 'int[]'");
+            test:assertEquals(d, expectedInts, input);
         }
     } on fail error err {
         test:assertFail(err.message());

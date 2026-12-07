@@ -1159,20 +1159,19 @@ class XmlParser {
     }
 
     // An element without text leaves the placeholder map, or no new array member, in a simple rest field.
+    // A non-nilable array rest type skips such an element.
     private void handleEmptySimpleRestElement(BString fieldName, Type restType, BMap<BString, Object> node) {
         Object value = node.get(fieldName);
         if (value instanceof BArray array) {
-            if (array.getLength() > restArrayLengthBeforeElement) {
-                return;
-            }
-            if (restType instanceof ArrayType arrayType && arrayType.getElementType().isNilable()) {
+            if (array.getLength() == restArrayLengthBeforeElement
+                    && restType instanceof ArrayType arrayType && arrayType.getElementType().isNilable()) {
                 array.append(null);
-                return;
             }
-        } else if (!(value instanceof BMap)) {
             return;
         }
-        throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, restType);
+        if (value instanceof BMap) {
+            throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, restType);
+        }
     }
 
     private boolean isEndOfRestField(XmlParserData xmlParserData) {
