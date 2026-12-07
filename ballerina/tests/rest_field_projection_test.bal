@@ -312,17 +312,41 @@ function testEmptyElementInNilableArrayRest() returns error? {
     }
 }
 
+// The rules for a union of a simple type and a record are left to ballerina-platform/ballerina-library#6925.
 @test:Config {groups: ["restProjection"]}
-function testAttributesKeptForUnionRestWithRecordMember() {
-    record {|string|record {}...;|}|error a = parseString(string `<A><k a="1">x</k></A>`);
-    test:assertEquals(a, {"k": {"a": "1", "#content": "x"}});
-    record {|string|record {}...;|}|error b = parseAsType(xml `<A><k a="1">x</k></A>`);
-    test:assertEquals(b, {"k": {"a": "1", "#content": "x"}});
-
-    record {|string|record {}...;|}|error c = parseString(string `<A><k>x</k></A>`);
-    test:assertEquals(c, {"k": "x"});
-    record {|string|record {}...;|}|error d = parseAsType(xml `<A><k>x</k></A>`);
-    test:assertEquals(d, {"k": "x"});
+function testUnionOfSimpleAndRecordRestTypeAsOnMain() returns error? {
+    map<anydata> stringOrRecord = {
+        "<A><k a=\"1\">x</k></A>": {"k": {"a": "1", "#content": "x"}},
+        "<A><k>x</k></A>": {"k": "x"},
+        "<A><k>x</k><k>y</k></A>": {"k": {"#content": "y"}}
+    };
+    map<anydata> intOrRecord = {
+        "<A><k a=\"1\">x</k></A>": {"k": {"#content": "x"}},
+        "<A><k a=\"1\">5</k></A>": {"k": {"a": 1, "#content": 5}},
+        "<A><k>x</k><k>y</k></A>": {"k": {"#content": "y"}}
+    };
+    map<anydata> arrayOfStringOrRecord = {
+        "<A><k a=\"1\">x</k><k>y</k></A>": {"k": [{"#content": "x"}, "y"]},
+        "<A><k a=\"1\"/></A>": {"k": [{"a": "1"}]}
+    };
+    foreach [string, anydata] [input, expected] in stringOrRecord.entries() {
+        record {|string|record {}...;|}|error a = parseString(input);
+        test:assertEquals(a, expected, input);
+        record {|string|record {}...;|}|error b = parseAsType(check xml:fromString(input));
+        test:assertEquals(b, expected, input);
+    }
+    foreach [string, anydata] [input, expected] in intOrRecord.entries() {
+        record {|int|record {}...;|}|error a = parseString(input);
+        test:assertEquals(a, expected, input);
+        record {|int|record {}...;|}|error b = parseAsType(check xml:fromString(input));
+        test:assertEquals(b, expected, input);
+    }
+    foreach [string, anydata] [input, expected] in arrayOfStringOrRecord.entries() {
+        record {|(string|record {})[]...;|}|error a = parseString(input);
+        test:assertEquals(a, expected, input);
+        record {|(string|record {})[]...;|}|error b = parseAsType(check xml:fromString(input));
+        test:assertEquals(b, expected, input);
+    }
 }
 
 @test:Config {groups: ["restProjection"]}

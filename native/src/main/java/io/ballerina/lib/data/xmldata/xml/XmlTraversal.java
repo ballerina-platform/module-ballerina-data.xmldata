@@ -761,9 +761,11 @@ class XmlTraversal {
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
                     if (restType.getTag() != TypeTags.ARRAY_TAG) {
-                        if (hadValue) {
+                        if (hadValue && DataUtils.isSimpleValueType(elementType)) {
                             mapValue.put(bElemName, previousValue);
                         } else {
+                            // With a structured member, a repeated element replaces the value (the last one wins,
+                            // as on main); the rules for these unions are left to #6925.
                             mapValue.remove(bElemName);
                         }
                     }
