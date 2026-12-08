@@ -7,6 +7,13 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9825] Return an `xmldata:Error` instead of panicking on malformed XML when the target has a union type](https://github.com/ballerina-platform/ballerina-library/issues/9825)
 - [[#9643] Return an `xmldata:Error` instead of panicking on the element-depth limit when the target has a union type](https://github.com/ballerina-platform/ballerina-library/issues/9643)
 - [[#9923] Fix the panic in `parseString` for a fixed-length array rest field with a simple member type](https://github.com/ballerina-platform/ballerina-library/issues/9923)
+- [[#9503] Fix `parseString` ending a record early when a child element has the same name as the record's element](https://github.com/ballerina-platform/ballerina-library/issues/9503)
+- [[#7310] Fix `parseString` failing when a nested record has fields with the same names as the outer record](https://github.com/ballerina-platform/ballerina-library/issues/7310)
+- [[#7303] Fix the `ClassCastException` in `parseString` for array fields in a nested record](https://github.com/ballerina-platform/ballerina-library/issues/7303)
+- [[#7305] Fix `parseString` dropping repeated children of a rest element when they share names with fields of the enclosing record](https://github.com/ballerina-platform/ballerina-library/issues/7305)
+- [[#9505] Fix `parseString` binding the children of an unmapped element to the enclosing record when data projection is allowed](https://github.com/ballerina-platform/ballerina-library/issues/9505)
+- [[#9928] Fix the error in `parseString` for a rest element that follows a record-typed field](https://github.com/ballerina-platform/ballerina-library/issues/9928)
+- [[#9635] Fix `parseString` failing with `'null'` for a recursive record type](https://github.com/ballerina-platform/ballerina-library/issues/9635)
 
 ## [1.7.1] - 2026-10-16
 ### Changed

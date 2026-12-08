@@ -53,6 +53,7 @@ import java.io.Reader;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1419,10 +1420,17 @@ public class DataUtils {
     }
 
     public static boolean isContainsUnionType(Type expType) {
+        return isContainsUnionType(expType, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    private static boolean isContainsUnionType(Type expType, Set<Type> visitedTypes) {
         if (expType == null) {
             return false;
         }
         expType = TypeUtils.getReferredType(expType);
+        if (!visitedTypes.add(expType)) {
+            return false;
+        }
         if (expType.getTag() == TypeTags.UNION_TAG) {
             for (Type memberType : ((UnionType) expType).getMemberTypes()) {
                 if (!isSimpleType(memberType)) {
@@ -1433,32 +1441,32 @@ public class DataUtils {
 
         if (expType.getTag() == TypeTags.ARRAY_TAG) {
             Type memberType = TypeUtils.getReferredType(((ArrayType) expType).getElementType());
-            return isContainsUnionType(memberType);
+            return isContainsUnionType(memberType, visitedTypes);
         }
 
         if (expType.getTag() == TypeTags.MAP_TAG) {
             Type memberType = TypeUtils.getReferredType(((MapType) expType).getConstrainedType());
-            return isContainsUnionType(memberType);
+            return isContainsUnionType(memberType, visitedTypes);
         }
 
         if (expType.getTag() == TypeTags.TUPLE_TAG) {
             TupleType tupleType = (TupleType) expType;
             for (Type type : tupleType.getTupleTypes()) {
-                if (isContainsUnionType(type)) {
+                if (isContainsUnionType(type, visitedTypes)) {
                     return true;
                 }
             }
-            return isContainsUnionType(tupleType.getRestType());
+            return isContainsUnionType(tupleType.getRestType(), visitedTypes);
         }
 
         if (expType.getTag() == TypeTags.RECORD_TYPE_TAG) {
             RecordType recordType = (RecordType) expType;
             for (Field field : recordType.getFields().values()) {
-                if (isContainsUnionType(field.getFieldType())) {
+                if (isContainsUnionType(field.getFieldType(), visitedTypes)) {
                     return true;
                 }
             }
-            return isContainsUnionType(recordType.getRestFieldType());
+            return isContainsUnionType(recordType.getRestFieldType(), visitedTypes);
         }
         return false;
     }
@@ -1785,6 +1793,7 @@ public class DataUtils {
     public static class XmlParserData extends XmlAnalyzerMetaData {
         public final Stack<QualifiedName> restFieldsPoints = new Stack<>();
         public final Stack<QualifiedNameMap<Boolean>> parents = new Stack<>();
+        public final Stack<Integer> parentDepths = new Stack<>();
         public QualifiedNameMap<Boolean> siblings = new QualifiedNameMap<>(new LinkedHashMap<>());
         public final Map<BArray, Integer> closedRestArrayLengths = new IdentityHashMap<>();
     }
