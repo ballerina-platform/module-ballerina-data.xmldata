@@ -122,3 +122,24 @@ function testUnionFieldWithDefaultValue() {
     DefaultIntUnionHolder|error d = parseAsType(xml `<R><B>x</B></R>`);
     test:assertEquals(d, {B: ["x"]});
 }
+
+type RequiredA record {|
+    int a;
+|};
+
+type ClosedRecordOrIntArray record {|
+    RequiredA[2]|int[2] f;
+|};
+
+type OpenRecordOrIntArray record {|
+    RequiredA[]|int[] f;
+|};
+
+// A failed member's element is removed from an open array, and its slot of a closed array is emptied again.
+@test:Config {groups: ["unionSingleton"]}
+function testFailedUnionMemberDoesNotKeepArrayElement() returns error? {
+    ClosedRecordOrIntArray a = check parseAsType(xml `<r><f><a>1</a></f><f><b>2</b></f></r>`);
+    test:assertEquals(a.toString(), "{\"f\":[{\"a\":1},null]}");
+    OpenRecordOrIntArray b = check parseAsType(xml `<r><f><a>1</a></f><f><b>2</b></f></r>`);
+    test:assertEquals(b, {f: [{a: 1}]});
+}

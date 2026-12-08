@@ -511,6 +511,10 @@ class XmlTraversal {
             BArray previousArray = mapValue.get(bFieldName) instanceof BArray array
                     && analyzerData.arrayIndexes.peek().containsKey(fieldName) ? array : null;
             long previousLength = previousArray != null ? previousArray.getLength() : -1;
+            // A closed array keeps its length, so a failed member can only have written the slot after the last one.
+            long nextSlot = previousArray != null ? analyzerData.arrayIndexes.peek().get(fieldName) + 1 : -1;
+            Object previousSlotValue = previousArray != null && nextSlot < previousLength
+                    ? previousArray.get(nextSlot) : null;
             for (Type memberType: ((UnionType) currentFieldType).getMemberTypes()) {
                 memberType = TypeUtils.getReferredType(memberType);
                 try {
@@ -522,8 +526,8 @@ class XmlTraversal {
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
                     if (previousArray != null) {
-                        removeElementsAddedTo(previousArray, previousLength);
-                        mapValue.put(bFieldName, previousArray);
+                        mapValue.put(bFieldName,
+                                restoreArray(previousArray, previousLength, nextSlot, previousSlotValue));
                     } else if (wasPresent) {
                         mapValue.put(bFieldName, null);
                     } else {
@@ -535,12 +539,28 @@ class XmlTraversal {
         }
 
         // A failed member may already have added its element to the array read for earlier elements.
-        private static void removeElementsAddedTo(BArray array, long previousLength) {
-            if (array.getLength() > previousLength
-                    && ((ArrayType) TypeUtils.getReferredType(array.getType())).getState()
-                    == ArrayType.ArrayState.OPEN) {
-                array.setLength(previousLength);
+        private static BArray restoreArray(BArray array, long previousLength, long nextSlot,
+                                           Object previousSlotValue) {
+            ArrayType arrayType = (ArrayType) TypeUtils.getReferredType(array.getType());
+            if (arrayType.getState() == ArrayType.ArrayState.OPEN) {
+                if (array.getLength() > previousLength) {
+                    array.setLength(previousLength);
+                }
+                return array;
             }
+            if (nextSlot >= previousLength) {
+                return array;
+            }
+            if (previousSlotValue != null) {
+                array.add(nextSlot, previousSlotValue);
+                return array;
+            }
+            // An empty slot of a closed array cannot be set back to (), so the elements read before are copied.
+            BArray restored = ValueCreator.createArrayValue(arrayType);
+            for (long i = 0; i < nextSlot; i++) {
+                restored.add(i, array.get(i));
+            }
+            return restored;
         }
 
         private void convertToArrayType(BXmlItem xmlItem, Field field, BMap<BString, Object> mapValue,
