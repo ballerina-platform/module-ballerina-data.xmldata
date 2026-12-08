@@ -129,3 +129,75 @@ function testRecordFieldPrefixWithSyntacticEquality() returns error? {
     PrefixedChildField f = check parseAsType(check xml:fromString(samePrefix), {useSemanticEquality: false});
     test:assertEquals(f, {child: {number: "1"}});
 }
+
+@Name {value: "x"}
+@Namespace {prefix: "a", uri: "u"}
+type PrefixA record {|
+    string v;
+    "A" tag = "A";
+|};
+
+@Name {value: "x"}
+@Namespace {prefix: "b", uri: "u"}
+type PrefixB record {|
+    string v;
+    "B" tag = "B";
+|};
+
+@test:Config {groups: ["namespacePrefix"]}
+function testUnionMemberWithMatchingPrefixIsPreferred() returns error? {
+    string input = string `<b:x xmlns:b="u"><b:v>1</b:v></b:x>`;
+    PrefixA|PrefixB a = check parseString(input);
+    test:assertEquals(a, <PrefixB>{v: "1", tag: "B"});
+    PrefixA|PrefixB b = check parseAsType(check xml:fromString(input));
+    test:assertEquals(b, <PrefixB>{v: "1", tag: "B"});
+}
+
+@test:Config {groups: ["namespacePrefix"]}
+function testUnionMemberMatchedByUriWhenNoPrefixMatches() returns error? {
+    string input = string `<c:x xmlns:c="u"><c:v>1</c:v></c:x>`;
+    PrefixA|PrefixB a = check parseString(input);
+    test:assertEquals(a, <PrefixA>{v: "1", tag: "A"});
+    PrefixA|PrefixB b = check parseAsType(check xml:fromString(input));
+    test:assertEquals(b, <PrefixA>{v: "1", tag: "A"});
+}
+
+type PrefixItem record {|
+    string v;
+|};
+
+type PrefixCode record {|
+    int code;
+|};
+
+type PrefixUnionArrayField record {|
+    @Namespace {prefix: "a", uri: "u"}
+    PrefixItem[]|PrefixCode[] items;
+|};
+
+@test:Config {groups: ["namespacePrefix"]}
+function testUnionArrayFieldMatchedByUri() returns error? {
+    string input = string `<r xmlns:c="u"><c:items><v>1</v></c:items><c:items><v>2</v></c:items></r>`;
+    PrefixUnionArrayField a = check parseString(input);
+    test:assertEquals(a.items, [{v: "1"}, {v: "2"}]);
+    PrefixUnionArrayField b = check parseAsType(check xml:fromString(input));
+    test:assertEquals(b.items, [{v: "1"}, {v: "2"}]);
+}
+
+@test:Config {groups: ["namespacePrefix"]}
+function testUnionWithFallbackMemberKeepsPrefixMatching() returns error? {
+    string input = string `<c:x xmlns:c="u"><c:v>1</c:v></c:x>`;
+    PrefixA|map<anydata> a = check parseString(input);
+    test:assertTrue(a !is PrefixA);
+    PrefixA|map<anydata> b = check parseAsType(check xml:fromString(input));
+    test:assertTrue(b !is PrefixA);
+}
+
+@test:Config {groups: ["namespacePrefix"]}
+function testUnionWithoutSemanticEqualityMatchesPrefix() {
+    string input = string `<c:x xmlns:c="u"><c:v>1</c:v></c:x>`;
+    PrefixA|PrefixB|Error a = parseString(input, {useSemanticEquality: false});
+    test:assertTrue(a is Error);
+    PrefixA|PrefixB|Error b = parseAsType(checkpanic xml:fromString(input), {useSemanticEquality: false});
+    test:assertTrue(b is Error);
+}

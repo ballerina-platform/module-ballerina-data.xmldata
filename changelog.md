@@ -32,7 +32,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#7547] Fix the namespace mismatch error for SOAP envelopes whose prefix differs from the record's `@Namespace` prefix](https://github.com/ballerina-platform/ballerina-library/issues/7547)
 
 ### Changed
-- With `useSemanticEquality` (the default), an `@Namespace` annotation now matches any prefix bound to its URI. Records that are told apart only by prefix for the same URI need `useSemanticEquality: false`.
+- With `useSemanticEquality` (the default), an `@Namespace` annotation now matches any prefix bound to its URI. A target that contains a union is first converted with prefixes matched, as before, so a value that parsed before keeps the same result, and a member that accepts any element, such as `map<anydata>`, is still chosen over a member whose prefix differs. Only if that conversion fails on a prefix is it repeated with URIs alone, and then each union takes its first member whose URI matches.
 
 ## [1.7.1] - 2026-10-16
 ### Changed

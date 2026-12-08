@@ -118,16 +118,16 @@ public class DataUtils {
     }
 
     public static void validateTypeNamespace(String prefix, String uri, RecordType recordType,
-                                             boolean useSemanticEquality) {
-        validateNamespace(getNamespace(recordType), prefix, uri, recordType, useSemanticEquality);
+                                             boolean matchByUriOnly) {
+        validateNamespace(getNamespace(recordType), prefix, uri, recordType, matchByUriOnly);
     }
 
     public static void validateTypeNamespaceForNextRecord(String prefix, String uri,
                                                           RecordType recordType, RecordType parentRecord,
-                                                          String fieldName, boolean useSemanticEquality) {
+                                                          String fieldName, boolean matchByUriOnly) {
         ArrayList<String> fieldNamespace = getFieldNamespaceForNextRecord(parentRecord, fieldName);
         if (!fieldNamespace.isEmpty()) {
-            validateNamespace(fieldNamespace, prefix, uri, recordType, useSemanticEquality);
+            validateNamespace(fieldNamespace, prefix, uri, recordType, matchByUriOnly);
             return;
         }
 
@@ -150,16 +150,16 @@ public class DataUtils {
         throw DiagnosticLog.error(DiagnosticErrorCode.NAMESPACE_MISMATCH, recordType.getName());
     }
 
-    // The namespace holds the URI, preceded by the prefix if the annotation has one. With semantic equality, a
-    // prefix is only a local alias, so only the URI must match.
+    // The namespace holds the URI, preceded by the prefix if the annotation has one. With `matchByUriOnly`, the
+    // prefix is treated as a local alias, so only the URI must match.
     private static void validateNamespace(ArrayList<String> namespace, String prefix, String uri,
-                                          RecordType recordType, boolean useSemanticEquality) {
+                                          RecordType recordType, boolean matchByUriOnly) {
         int size = namespace.size();
         if (size == 0) {
             return;
         }
         if (uri.equals(namespace.get(size - 1))
-                && (size == 1 || useSemanticEquality || prefix.equals(namespace.get(0)))) {
+                && (size == 1 || matchByUriOnly || prefix.equals(namespace.get(0)))) {
             return;
         }
         throw DiagnosticLog.error(DiagnosticErrorCode.NAMESPACE_MISMATCH, recordType.getName());
@@ -1844,6 +1844,9 @@ public class DataUtils {
      * @since 0.1.0
      */
     public static class XmlAnalyzerData extends XmlAnalyzerMetaData {
+        public boolean matchNamespaceByUriOnly;
+        public boolean namespacePrefixMismatched;
+
         @SuppressWarnings("unchecked")
         public static XmlAnalyzerData copy(XmlAnalyzerData analyzerData) {
             XmlAnalyzerData data = new XmlAnalyzerData();
@@ -1859,6 +1862,7 @@ public class DataUtils {
             data.textFieldName = analyzerData.textFieldName;
             data.allowDataProjection = analyzerData.allowDataProjection;
             data.useSemanticEquality = analyzerData.useSemanticEquality;
+            data.matchNamespaceByUriOnly = analyzerData.matchNamespaceByUriOnly;
             data.xmlElementInfo = (Stack<HashMap<String, ElementInfo>>) analyzerData.xmlElementInfo.clone();
             data.xsdModelGroupInfo = (Stack<HashMap<String, ModelGroupInfo>>) analyzerData.xsdModelGroupInfo.clone();
             data.modelGroupStack = (Stack<ModelGroupInfo>) analyzerData.modelGroupStack.clone();
@@ -1879,6 +1883,7 @@ public class DataUtils {
             this.textFieldName = analyzerData.textFieldName;
             this.allowDataProjection = analyzerData.allowDataProjection;
             this.useSemanticEquality = analyzerData.useSemanticEquality;
+            this.matchNamespaceByUriOnly = analyzerData.matchNamespaceByUriOnly;
             this.xmlElementInfo = analyzerData.xmlElementInfo;
             this.xsdModelGroupInfo = analyzerData.xsdModelGroupInfo;
             this.modelGroupStack = analyzerData.modelGroupStack;
