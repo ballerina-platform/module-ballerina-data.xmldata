@@ -323,7 +323,8 @@ public class ToXmlUtils {
                 }
             }
 
-            for (Object i : arrayNode.getValues()) {
+            for (int index = 0; index < size; index++) {
+                Object i = arrayNode.get(index);
                 if (i == null) {
                     continue;
                 }

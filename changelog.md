@@ -38,6 +38,9 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9910] Fix `parseString` leaving an `xml` field as `()` or failing when its element has content](https://github.com/ballerina-platform/ballerina-library/issues/9910)
 - [[#9826] Fix `parseString` and `parseAsType` leaving a required field as `()` when its element is empty and its type cannot hold `()`](https://github.com/ballerina-platform/ballerina-library/issues/9826)
 - [[#10002] Fix `parseAsType` returning escaped text for string fields](https://github.com/ballerina-platform/ballerina-library/issues/10002)
+- [[#7389] Fix `toXml` dropping the namespace of an array field](https://github.com/ballerina-platform/ballerina-library/issues/7389)
+- [[#6689] Fix `toXml` dropping the namespaces of record members of a union-typed array field](https://github.com/ballerina-platform/ballerina-library/issues/6689)
+- Fix concurrent `toXml` calls with different `textFieldName` values writing each other's text field name
 
 ### Changed
 - [[#9506] Return an error naming the attribute when the value of a required `@xmldata:Attribute` field does not convert to its type, instead of setting the field to a filler value. As before, a value that does not convert leaves an optional attribute field out, keeps a default value, and gives `()` for a nilable attribute field](https://github.com/ballerina-platform/ballerina-library/issues/9506)
@@ -54,6 +57,8 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#10002] `parseAsType` now returns unescaped text, so `a&lt;b` becomes `a<b` and a CDATA section keeps `<b>` instead of `&lt;b&gt;`](https://github.com/ballerina-platform/ballerina-library/issues/10002)
 - [[#9504] `parseString` now drops blank text runs between markup, so `<a>a<!--c--> </a>` gives `"a"` instead of `"a "`](https://github.com/ballerina-platform/ballerina-library/issues/9504)
 - [[#9826] An empty element such as `<a/>` for an `int|string` or `""|"A"` field now fails; before, the field was set to `()`, which its type does not allow](https://github.com/ballerina-platform/ballerina-library/issues/9826)
+- `toXml` now applies the annotations of the member record type to each record in a union-typed array field, as it already did for a record-typed array field: `@Name` and `@Namespace` on the type, and `@Name`, `@Namespace` and `@Attribute` on its fields
+- `toXml` now names each member of a record array field with `@Namespace` after the field, as it already did for a single record field, instead of the record type's `@Name`, and no longer adds the record type's namespace declarations to it
 
 ## [1.7.1] - 2026-10-16
 ### Changed
