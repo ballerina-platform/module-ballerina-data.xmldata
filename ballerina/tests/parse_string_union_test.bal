@@ -25,8 +25,8 @@ function testParseStringUnionTypes1() {
     test:assertEquals(a12, {"#content":42});
 
     // https://github.com/ballerina-platform/ballerina-library/issues/6929
-    // S13|error a13 = parseString(s1);
-    // test:assertEquals(a13, {"#content":42});
+    S13|error a13 = parseString(s1);
+    test:assertEquals(a13, {"#content":42});
 
     S14|error a14 = parseString(s1);
     test:assertEquals(a14, {"#content": 42});
@@ -121,8 +121,8 @@ function testParseStringUnionTypes3() {
     test:assertEquals(a34, {"B":[{"#content":100}]});
 
     // https://github.com/ballerina-platform/ballerina-library/issues/6929
-    // S35|error a35 = parseString(s3);
-    // test:assertEquals(a35, {"B":{"#content":"100"}});
+    S35|error a35 = parseString(s3);
+    test:assertEquals(a35, {"B":{"#content":"100"}});
 }
 
 string s4 = string `<A><B b1="99" b2="45.67" b3="1">Nested Content</B></A>`;
@@ -319,13 +319,14 @@ function testParseStringUnionTypes8() {
                             {"D":{"d1":"inner4","d2":"value","#content":"Fourth"},"E":{"e1":"inner5","e2":"value","#content":"Fifth"}}]});
 
     S83|error a83 = parseString(s8);
-    test:assertEquals(a83, {B: {}});
+    test:assertTrue(a83 is Error);
+    test:assertTrue((<error>a83).message().endsWith("value for the field 'B' found 'array' value"));
 
     S84|error a84 = parseString(s8);
     test:assertEquals(a84, {"B":[{"C":[{"#content":"First"}]},{"C":[{"#content":"Second"},{"#content":"Third"}]},{}]});
 
     S85|error a85 = parseString(s8);
-    test:assertEquals(a85, {"B":{"D":{"d1":"inner4","d2":"value","#content":"Fourth"},"E":{"e1":"inner5","e2":"value","#content":"Fifth"}}});
+    test:assertEquals(a85, {"B":[{"C":{"c1":"inner1","c2":"value","#content":"First"}},{"C":[{"c1":"inner2","c2":"value","#content":"Second"},{"c1":"inner3","c2":"value","#content":"Third"}]},{"D":{"d1":"inner4","d2":"value","#content":"Fourth"},"E":{"e1":"inner5","e2":"value","#content":"Fifth"}}]});
 
     S86|error a86 = parseString(s8);
     test:assertEquals(a86, {"B":[{"C":{"c1":"inner1","c2":"value","#content":"First"}},{"C":[{"c1":"inner2","c2":"value","#content":"Second"},

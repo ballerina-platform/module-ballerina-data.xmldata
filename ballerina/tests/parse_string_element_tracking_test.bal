@@ -16,11 +16,6 @@
 
 import ballerina/test;
 
-// A record type reference as the rest type, alone or as an array member, fails in parseAsType until
-// https://github.com/ballerina-platform/ballerina-library/issues/7897 is fixed.
-const REST_TYPE_REFERENCE_ERROR = "incompatible type expected anydata or json";
-const REST_ARRAY_TYPE_REFERENCE_ERROR = "{ballerina/lang.array}InherentTypeViolation";
-
 function assertBothParsers(string input, typedesc<record {}> t, anydata|string expected,
         string? parseAsTypeExpected = (), SourceOptions options = {}) returns error? {
     record {}|error a = parseString(input, options, t);
@@ -52,7 +47,7 @@ type SelfNamedItemHolder record {|
 function testChildWithSameNameAsEnclosingRecordElement() returns error? {
     string input = "<r><item><item>text</item><name>x</name></item></r>";
     map<anydata> expected = {item: {item: "text", name: "x"}};
-    check assertBothParsers(input, SelfNamedItems, expected, REST_TYPE_REFERENCE_ERROR);
+    check assertBothParsers(input, SelfNamedItems, expected);
     check assertBothParsers(input, SelfNamedItemHolder, expected);
 }
 
@@ -166,13 +161,13 @@ type FieldsAfterRecordArrayRest record {|
 @test:Config {groups: ["elementTracking"]}
 function testDeclaredFieldsAfterRecordRestElement() returns error? {
     check assertBothParsers("<R><x><b>1</b></x><a>1</a><c>2</c></R>", FieldsAfterRecordRest,
-            {a: 1, c: 2, "x": {b: 1}}, REST_TYPE_REFERENCE_ERROR);
+            {a: 1, c: 2, "x": {b: 1}});
     check assertBothParsers("<R><x><b>1</b></x><y><b>2</b></y><a>1</a><c>2</c></R>", FieldsAfterRecordRest,
-            {a: 1, c: 2, "x": {b: 1}, "y": {b: 2}}, REST_TYPE_REFERENCE_ERROR);
+            {a: 1, c: 2, "x": {b: 1}, "y": {b: 2}});
     check assertBothParsers("<R><x><b>1</b></x><a>1</a><y><b>2</b></y><c>2</c></R>", FieldsAfterRecordRest,
-            {a: 1, c: 2, "x": {b: 1}, "y": {b: 2}}, REST_TYPE_REFERENCE_ERROR);
+            {a: 1, c: 2, "x": {b: 1}, "y": {b: 2}});
     check assertBothParsers("<R><x><b>1</b></x><x><b>2</b></x><a>1</a><c>2</c></R>", FieldsAfterRecordArrayRest,
-            {a: 1, c: 2, "x": [{b: 1}, {b: 2}]}, REST_ARRAY_TYPE_REFERENCE_ERROR);
+            {a: 1, c: 2, "x": [{b: 1}, {b: 2}]});
 }
 
 type NestedRecordWithRecordRest record {|
@@ -185,7 +180,7 @@ type NestedRecordWithRecordRest record {|
 @test:Config {groups: ["elementTracking"]}
 function testNestedRecordWithRecordRestField() returns error? {
     check assertBothParsers("<r><n><x><b>1</b></x></n><d>1</d></r>", NestedRecordWithRecordRest,
-            {n: {"x": {b: 1}}, d: 1}, REST_TYPE_REFERENCE_ERROR);
+            {n: {"x": {b: 1}}, d: 1});
 }
 
 type SelfNamedRestMember record {|
@@ -199,7 +194,7 @@ type SelfNamedRecordRest record {|
 @test:Config {groups: ["elementTracking"]}
 function testRecordRestMemberWithChildOfSameName() returns error? {
     check assertBothParsers("<R><x><x>1</x></x><y><x>2</x></y></R>", SelfNamedRecordRest,
-            {"x": {x: 1}, "y": {x: 2}}, REST_TYPE_REFERENCE_ERROR);
+            {"x": {x: 1}, "y": {x: 2}});
 }
 
 type OpenWithStringField record {
