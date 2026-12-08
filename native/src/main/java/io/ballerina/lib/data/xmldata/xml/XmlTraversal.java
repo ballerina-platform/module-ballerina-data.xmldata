@@ -96,15 +96,12 @@ class XmlTraversal {
         public Object traverseXml(BXml xml, BMap<BString, Object> options, Type type) {
             XmlAnalyzerData analyzerData = new XmlAnalyzerData();
             DataUtils.updateOptions(options, analyzerData);
-            // Matching by URI alone could select a different union member, so a target with a union is first
-            // converted with prefixes matched, as before, and by URI alone only if a prefix did not match.
-            analyzerData.matchNamespaceByUriOnly =
-                    analyzerData.useSemanticEquality && !DataUtils.isContainsUnionType(type);
+            // Matching by URI alone could select a different union member, so the target is first converted with
+            // prefixes matched, as before, and by URI alone only if a prefix did not match.
             try {
                 return traverseAndValidate(xml, analyzerData, type);
             } catch (BError e) {
-                if (!analyzerData.useSemanticEquality || analyzerData.matchNamespaceByUriOnly
-                        || !analyzerData.namespacePrefixMismatched) {
+                if (!analyzerData.useSemanticEquality || !analyzerData.namespacePrefixMismatched) {
                     throw e;
                 }
                 XmlAnalyzerData uriOnlyAnalyzerData = new XmlAnalyzerData();
