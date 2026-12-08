@@ -296,12 +296,12 @@ type NilableClosedArray record {|
 |};
 
 @test:Config {groups: ["arrayFields"]}
-function testTooFewElementsInNilableClosedArrayField() {
+function testTooFewElementsInNilableClosedArrayField() returns error? {
     string input = "<R><member><name>a</name></member></R>";
     NilableClosedArray|error a = parseString(input);
     test:assertTrue(a is Error);
     test:assertEquals((<error>a).message(), "array size is not compatible with the expected size");
-    NilableClosedArray|error b = parseAsType(checkpanic xml:fromString(input));
+    NilableClosedArray|error b = parseAsType(check xml:fromString(input));
     test:assertTrue(b is Error);
     test:assertEquals((<error>b).message(), "array size is not compatible with the expected size");
 }
