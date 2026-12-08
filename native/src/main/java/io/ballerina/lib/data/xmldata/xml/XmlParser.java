@@ -775,9 +775,10 @@ class XmlParser {
         initializeNextValueBasedOnExpectedType(fieldName, fieldType, temp, currentNode, xmlParserData);
         if (isTextValueType(referredFieldType)) {
             TextValue textValue = readElementText(fieldName, fieldType, xmlParserData);
-            // A filler value such as 0 for int is already in the record, so the check in endElement misses it.
+            // A filler value such as 0 for int is already in the record, so the check in endElement misses it. A
+            // field with a default value is not REQUIRED and keeps the default.
             if (textValue.text.isBlank() && DataUtils.isNonNilableScalar(referredFieldType)
-                    && !SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.OPTIONAL)) {
+                    && SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.REQUIRED)) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, fieldType);
             }
             updateCurrentNodeWithText(textValue, xmlParserData);
