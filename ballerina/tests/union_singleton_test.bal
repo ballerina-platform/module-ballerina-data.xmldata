@@ -135,11 +135,14 @@ type OpenRecordOrIntArray record {|
     RequiredA[]|int[] f;
 |};
 
-// A failed member's element is removed from an open array, and its slot of a closed array is emptied again.
+// An element with child elements cannot go to an int member, so no member holds the second element and the
+// field fails instead of keeping an element or slot of a failed member.
 @test:Config {groups: ["unionSingleton"]}
 function testFailedUnionMemberDoesNotKeepArrayElement() returns error? {
-    ClosedRecordOrIntArray a = check parseAsType(xml `<r><f><a>1</a></f><f><b>2</b></f></r>`);
-    test:assertEquals(a.toString(), "{\"f\":[{\"a\":1},null]}");
-    OpenRecordOrIntArray b = check parseAsType(xml `<r><f><a>1</a></f><f><b>2</b></f></r>`);
-    test:assertEquals(b, {f: [{a: 1}]});
+    ClosedRecordOrIntArray|error a = parseAsType(xml `<r><f><a>1</a></f><f><b>2</b></f></r>`);
+    test:assertTrue(a is Error);
+    OpenRecordOrIntArray|error b = parseAsType(xml `<r><f><a>1</a></f><f><b>2</b></f></r>`);
+    test:assertTrue(b is Error);
+    OpenRecordOrIntArray c = check parseAsType(xml `<r><f><a>1</a></f><f><a>2</a></f></r>`);
+    test:assertEquals(c, {f: [{a: 1}, {a: 2}]});
 }

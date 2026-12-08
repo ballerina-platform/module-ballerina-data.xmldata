@@ -515,10 +515,13 @@ class XmlTraversal {
             long nextSlot = previousArray != null ? analyzerData.arrayIndexes.peek().get(fieldName) + 1 : -1;
             Object previousSlotValue = previousArray != null && nextSlot < previousLength
                     ? previousArray.get(nextSlot) : null;
+            boolean checkChildElements = hasChildElements(xmlItem) && ((UnionType) currentFieldType).getMemberTypes()
+                    .stream().map(TypeUtils::getReferredType).anyMatch(XmlTree::canHoldChildElements);
             for (Type memberType: ((UnionType) currentFieldType).getMemberTypes()) {
                 memberType = TypeUtils.getReferredType(memberType);
                 try {
-                    if (memberType.getTag() == TypeTags.ERROR_TAG) {
+                    if (memberType.getTag() == TypeTags.ERROR_TAG
+                            || checkChildElements && !canHoldChildElements(memberType)) {
                         continue;
                     }
                     convertToFieldType(xmlItem, currentField, fieldName, memberType, mapValue, analyzerData);
@@ -536,6 +539,19 @@ class XmlTraversal {
                 }
             }
             throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, currentFieldType);
+        }
+
+        // A member read from text only would drop the child elements when another member can hold them.
+        private static boolean canHoldChildElements(Type memberType) {
+            Type type = memberType.getTag() == TypeTags.ARRAY_TAG
+                    ? TypeUtils.getReferredType(((ArrayType) memberType).getElementType()) : memberType;
+            return switch (type.getTag()) {
+                case TypeTags.RECORD_TYPE_TAG, TypeTags.MAP_TAG, TypeTags.ANYDATA_TAG, TypeTags.JSON_TAG -> true;
+                case TypeTags.UNION_TAG -> ((UnionType) type).getMemberTypes().stream()
+                        .map(TypeUtils::getReferredType)
+                        .anyMatch(member -> member.getTag() != TypeTags.ERROR_TAG && canHoldChildElements(member));
+                default -> TypeTags.isXMLTypeTag(type.getTag());
+            };
         }
 
         // A failed member may already have added its element to the array read for earlier elements.
