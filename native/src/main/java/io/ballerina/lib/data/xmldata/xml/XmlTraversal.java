@@ -235,9 +235,17 @@ class XmlTraversal {
             return analyzerData.currentNode;
         }
 
+        // A declared field that is neither required nor optional has a default value, which it keeps, as in
+        // parseString. Fields created for rest elements have neither flag and are not declared.
+        private static boolean hasDefaultValue(Field field, XmlAnalyzerData analyzerData) {
+            return analyzerData.rootRecord != null
+                    && analyzerData.rootRecord.getFields().get(field.getFieldName()) == field
+                    && !SymbolFlags.isFlagOn(field.getFlags(), SymbolFlags.REQUIRED);
+        }
+
         private static Object convertText(BXml xml, Type type) {
             if (TypeUtils.getReferredType(type).getTag() == TypeTags.XML_TAG) {
-                Object result = ValueUtils.convert(ValueCreator.createXmlText(xml.getTextValue()), type);
+                Object result = ValueUtils.convert(DataUtils.createXmlText(xml.getTextValue()), type);
                 if (result instanceof BError error) {
                     throw error;
                 }
@@ -1422,7 +1430,8 @@ class XmlTraversal {
                 } else {
                     Field currentField = analyzerData.currentField;
                     if (currentField != null && DataUtils.isNonNilableScalar(type)
-                            && !SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.OPTIONAL)) {
+                            && !SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.OPTIONAL)
+                            && !hasDefaultValue(currentField, analyzerData)) {
                         throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE,
                                 currentField.getFieldName(), currentField.getFieldType());
                     }

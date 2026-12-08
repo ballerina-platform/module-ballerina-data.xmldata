@@ -559,3 +559,67 @@ function testXmlUnionTypesAndContentFields() returns error? {
     assertSameResult(parseString("<r>abc</r>", {}, NilableXmlArrayContent),
             parseAsType(xml `<r>abc</r>`, {}, NilableXmlArrayContent), "xml[]?");
 }
+
+type XmlContentField record {|
+    xml \#content?;
+|};
+
+type DefaultSingletonField record {|
+    "A" a = "A";
+|};
+
+type DefaultIntField record {|
+    int a = 5;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testXmlTextKeepsEntityText() returns error? {
+    XmlContentField a = check parseString("<r>&amp;lt;</r>");
+    test:assertEquals((<xml>a.'\#content).toString(), "&amp;lt;");
+    XmlContentField b = check parseAsType(check xml:fromString("<r>&amp;lt;</r>"));
+    test:assertEquals((<xml>b.'\#content).toString(), "&amp;lt;");
+}
+
+@test:Config {groups: ["textAndEmpty"]}
+function testEmptyElementKeepsDefaultValue() returns error? {
+    DefaultSingletonField a = check parseString("<r><a/></r>");
+    test:assertEquals(a, {a: "A"});
+    DefaultSingletonField b = check parseAsType(xml `<r><a/></r>`);
+    test:assertEquals(b, {a: "A"});
+    DefaultIntField c = check parseString("<r><a/></r>");
+    test:assertEquals(c, {a: 5});
+    DefaultIntField d = check parseAsType(xml `<r><a/></r>`);
+    test:assertEquals(d, {a: 5});
+}
+
+type XmlFieldWithAny record {|
+    xml? note = ();
+    @Any
+    anydata other;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testXmlFieldWithAnyFieldUsesTree() returns error? {
+    XmlFieldWithAny a = check parseString("<r><y>1</y></r>");
+    test:assertEquals(a, {note: (), other: {other: 1}});
+    XmlFieldWithAny b = check parseAsType(xml `<r><y>1</y></r>`);
+    test:assertEquals(b, a);
+}
+
+type InnerWithAny record {|
+    @Any
+    anydata other;
+|};
+
+type XmlFieldWithNestedAny record {|
+    xml? note = ();
+    InnerWithAny inner;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testXmlFieldWithNestedAnyFieldUsesTree() returns error? {
+    XmlFieldWithNestedAny a = check parseString("<r><inner><y>1</y></inner></r>");
+    test:assertEquals(a, {note: (), inner: {other: {other: 1}}});
+    XmlFieldWithNestedAny b = check parseAsType(xml `<r><inner><y>1</y></inner></r>`);
+    test:assertEquals(b, a);
+}

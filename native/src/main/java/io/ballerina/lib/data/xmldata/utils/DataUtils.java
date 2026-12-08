@@ -47,6 +47,7 @@ import io.ballerina.runtime.api.values.BError;
 import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BString;
 import io.ballerina.runtime.api.values.BTypedesc;
+import io.ballerina.runtime.api.values.BXml;
 import io.ballerina.runtime.api.values.BXmlItem;
 import io.ballerina.stdlib.constraint.Constraints;
 
@@ -692,6 +693,11 @@ public class DataUtils {
             return hasText;
         }
         return referredType.getTag() == TypeTags.XML_TEXT_TAG;
+    }
+
+    // ValueCreator.createXmlText decodes entity references, so the decoded text is escaped again to keep it literal.
+    public static BXml createXmlText(String text) {
+        return ValueCreator.createXmlText(text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
     }
 
     public static Object getModifiedRecord(BMap<BString, Object> input, BString textFieldName, BTypedesc type) {
@@ -1585,7 +1591,53 @@ public class DataUtils {
     }
 
     public static boolean requiresXmlTree(Type expType) {
-        return requiresXmlTree(expType, Collections.newSetFromMap(new IdentityHashMap<>()));
+        return requiresXmlTree(expType, Collections.newSetFromMap(new IdentityHashMap<>()))
+                || hasAnyFieldAndXml(expType);
+    }
+
+    // Only the tree conversion maps elements to @Any fields. A type with xml in it took that route before xml
+    // fields could be streamed, so such a type still takes it if it has an @Any field anywhere.
+    private static boolean hasAnyFieldAndXml(Type expType) {
+        boolean[] found = new boolean[2];
+        findAnyFieldAndXml(expType, Collections.newSetFromMap(new IdentityHashMap<>()), found);
+        return found[0] && found[1];
+    }
+
+    private static void findAnyFieldAndXml(Type type, Set<Type> visitedTypes, boolean[] found) {
+        if (type == null || found[0] && found[1]) {
+            return;
+        }
+        Type referredType = TypeUtils.getReferredType(type);
+        if (isXmlTreeType(referredType)) {
+            found[1] = true;
+            return;
+        }
+        if (!visitedTypes.add(referredType)) {
+            return;
+        }
+        switch (referredType.getTag()) {
+            case TypeTags.RECORD_TYPE_TAG -> {
+                RecordType recordType = (RecordType) referredType;
+                for (Field field : recordType.getFields().values()) {
+                    found[0] |= isFieldAnnotatedWithAny(type, field.getFieldName());
+                    findAnyFieldAndXml(field.getFieldType(), visitedTypes, found);
+                }
+                findAnyFieldAndXml(recordType.getRestFieldType(), visitedTypes, found);
+            }
+            case TypeTags.ARRAY_TAG -> findAnyFieldAndXml(((ArrayType) referredType).getElementType(), visitedTypes,
+                    found);
+            case TypeTags.MAP_TAG -> findAnyFieldAndXml(((MapType) referredType).getConstrainedType(), visitedTypes,
+                    found);
+            case TypeTags.UNION_TAG -> ((UnionType) referredType).getMemberTypes()
+                    .forEach(memberType -> findAnyFieldAndXml(memberType, visitedTypes, found));
+            case TypeTags.TUPLE_TAG -> {
+                ((TupleType) referredType).getTupleTypes()
+                        .forEach(memberType -> findAnyFieldAndXml(memberType, visitedTypes, found));
+                findAnyFieldAndXml(((TupleType) referredType).getRestType(), visitedTypes, found);
+            }
+            default -> {
+            }
+        }
     }
 
     private static boolean isXmlTreeType(Type type) {

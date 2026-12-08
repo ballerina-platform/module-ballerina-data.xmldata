@@ -439,7 +439,7 @@ class XmlParser {
                 continue;
             }
             try {
-                Object xmlText = ValueUtils.convert(ValueCreator.createXmlText(text), memberType);
+                Object xmlText = ValueUtils.convert(DataUtils.createXmlText(text), memberType);
                 if (!(xmlText instanceof BError)) {
                     return xmlText;
                 }
