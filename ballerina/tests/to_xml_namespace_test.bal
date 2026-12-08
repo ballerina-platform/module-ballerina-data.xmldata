@@ -236,3 +236,31 @@ function testArrayMemberKeysAreNotElementNames() {
     test:assertTrue(toXml(a) is error);
     test:assertTrue(toXml({m: [{"\u{0}elementName": "x", k: "v"}]}) is error);
 }
+
+type NestedIntArrayField record {|
+    int[][] m;
+|};
+
+type NamespacedNestedIntArrayField record {|
+    @Namespace {uri: "http://u", prefix: "ex"}
+    int[][] m;
+|};
+
+type NestedRecordArrayField record {|
+    NsItem[][] m;
+|};
+
+type NsItem record {|
+    int v;
+|};
+
+@test:Config {groups: ["toXmlNamespace"]}
+function testNestedArrayFields() returns error? {
+    string expected = "<m><m>1</m><m>2</m></m><m><m>3</m></m>";
+    test:assertEquals((check toXml(<NestedIntArrayField>{m: [[1, 2], [3]]})).toString(),
+            "<NestedIntArrayField>" + expected + "</NestedIntArrayField>");
+    // The field namespace is not applied to nested arrays yet: ballerina-library#10059.
+    _ = check toXml(<NamespacedNestedIntArrayField>{m: [[1, 2], [3]]});
+    test:assertEquals((check toXml(<NestedRecordArrayField>{m: [[{v: 1}], [{v: 2}]]})).toString(),
+            "<NestedRecordArrayField><m><m><v>1</v></m></m><m><m><v>2</v></m></m></NestedRecordArrayField>");
+}
