@@ -27,10 +27,14 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9508] Fix `parseAsType` storing a renamed `json` or `anydata` field under the element name](https://github.com/ballerina-platform/ballerina-library/issues/9508)
 - [[#7477] Fix the namespace mismatch error when an `@Namespace` annotation uses a different prefix from the XML for the same URI](https://github.com/ballerina-platform/ballerina-library/issues/7477)
 - [[#7547] Fix the namespace mismatch error for SOAP envelopes whose prefix differs from the record's `@Namespace` prefix](https://github.com/ballerina-platform/ballerina-library/issues/7547)
+- [[#8457] Mark the package as GraalVM compatible](https://github.com/ballerina-platform/ballerina-library/issues/8457)
+- [[#7781] Fix the compiler plugin missing `parseString`, `parseBytes`, `parseStream`, `parseAsType` and `transform` calls outside a top-level variable declaration](https://github.com/ballerina-platform/ballerina-library/issues/7781)
+- [[#7781] Fix the compiler plugin reporting `invalid type: expected a record type` for parse targets that the type checker accepts, such as a union with a `map` member or a nested union alias, and validate the records of a `map` member](https://github.com/ballerina-platform/ballerina-library/issues/7781)
 
 ### Changed
 - [[#9506] Return an error naming the attribute when the value of a required `@xmldata:Attribute` field does not convert to its type, instead of setting the field to a filler value. As before, a value that does not convert leaves an optional attribute field out, keeps a default value, and gives `()` for a nilable attribute field](https://github.com/ballerina-platform/ballerina-library/issues/9506)
 - With `useSemanticEquality` (the default), an `@Namespace` annotation now matches any prefix bound to its URI. In `parseAsType`, and in `parseString` for targets it converts through an XML tree such as unions, the value is first converted with prefixes matched, as before, so a value that parsed before keeps the same result, and a union member that accepts any element, such as `map<anydata>`, is still chosen over a member whose prefix differs. Only if that conversion fails on a prefix is it repeated with URIs alone, and then each union takes its first member that converts with URIs alone.
+- The compiler plugin now validates `parseString`, `parseBytes`, `parseStream`, `parseAsType` and `transform` calls in every context, such as call arguments, return statements, nested blocks and default values. Code that built with 1.7.x now fails to build if the expected type of such a call has invalid `@xmldata` annotations, such as duplicate element names, or is a `transform` target that XPath results cannot be projected to
 
 ## [1.7.1] - 2026-10-16
 ### Changed

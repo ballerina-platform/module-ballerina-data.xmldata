@@ -23,6 +23,7 @@ import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.api.symbols.AnnotationAttachmentSymbol;
 import io.ballerina.compiler.api.symbols.AnnotationSymbol;
 import io.ballerina.compiler.api.symbols.ArrayTypeSymbol;
+import io.ballerina.compiler.api.symbols.MapTypeSymbol;
 import io.ballerina.compiler.api.symbols.ModuleSymbol;
 import io.ballerina.compiler.api.symbols.RecordFieldSymbol;
 import io.ballerina.compiler.api.symbols.RecordTypeSymbol;
@@ -34,6 +35,7 @@ import io.ballerina.compiler.api.symbols.TypeReferenceTypeSymbol;
 import io.ballerina.compiler.api.symbols.TypeSymbol;
 import io.ballerina.compiler.api.symbols.UnionTypeSymbol;
 import io.ballerina.compiler.api.symbols.VariableSymbol;
+import io.ballerina.compiler.syntax.tree.BracedExpressionNode;
 import io.ballerina.compiler.syntax.tree.CheckExpressionNode;
 import io.ballerina.compiler.syntax.tree.ChildNodeList;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
@@ -48,6 +50,7 @@ import io.ballerina.compiler.syntax.tree.Node;
 import io.ballerina.compiler.syntax.tree.NodeVisitor;
 import io.ballerina.compiler.syntax.tree.QualifiedNameReferenceNode;
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
+import io.ballerina.compiler.syntax.tree.TrapExpressionNode;
 import io.ballerina.compiler.syntax.tree.TypeDefinitionNode;
 import io.ballerina.compiler.syntax.tree.VariableDeclarationNode;
 import io.ballerina.lib.data.xmldata.compiler.objects.QualifiedName;
@@ -119,10 +122,20 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
     }
 
     private Optional<TypeSymbol> getCallType(ExpressionNode expressionNode) {
-        if (expressionNode.kind() == SyntaxKind.CHECK_EXPRESSION) {
-            expressionNode = ((CheckExpressionNode) expressionNode).expression();
-        }
         return semanticModel.typeOf(expressionNode).flatMap(this::withoutErrors);
+    }
+
+    private static ExpressionNode unwrapCallExpression(ExpressionNode expressionNode) {
+        while (true) {
+            switch (expressionNode.kind()) {
+                case CHECK_EXPRESSION -> expressionNode = ((CheckExpressionNode) expressionNode).expression();
+                case TRAP_EXPRESSION -> expressionNode = ((TrapExpressionNode) expressionNode).expression();
+                case BRACED_EXPRESSION -> expressionNode = ((BracedExpressionNode) expressionNode).expression();
+                default -> {
+                    return expressionNode;
+                }
+            }
+        }
     }
 
     private Optional<TypeSymbol> withoutErrors(TypeSymbol typeSymbol) {
@@ -165,6 +178,9 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
             if (variable.isPresent()) {
                 // Reported where the checks of top-level declarations report it.
                 location = variable.get().getLocation();
+                if (typeSymbol.isEmpty() && variable.get() instanceof VariableSymbol variableSymbol) {
+                    typeSymbol = Optional.of(variableSymbol.typeDescriptor());
+                }
             }
             if (typeSymbol.isEmpty()) {
                 return;
@@ -179,7 +195,8 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
         private Optional<Symbol> getInitializedVariable(FunctionCallExpressionNode functionCallNode) {
             Node expression = functionCallNode;
             Node parent = functionCallNode.parent();
-            if (parent != null && parent.kind() == SyntaxKind.CHECK_EXPRESSION) {
+            while (parent != null && (parent.kind() == SyntaxKind.CHECK_EXPRESSION
+                    || parent.kind() == SyntaxKind.TRAP_EXPRESSION || parent.kind() == SyntaxKind.BRACED_EXPRESSION)) {
                 expression = parent;
                 parent = parent.parent();
             }
@@ -233,21 +250,12 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
                 continue;
             }
             Optional<Symbol> symbol = semanticModel.symbol(variableDeclarationNode.typedBindingPattern());
-            if (symbol.isEmpty()) {
+            // Parse and transform calls are validated by DependentlyTypedCallVisitor.
+            if (symbol.isEmpty() || isParseFunctionFromXmldata(initializer.get())
+                    || isXpathTransformFunction(initializer.get())) {
                 continue;
             }
-
-            TypeSymbol typeSymbol = ((VariableSymbol) symbol.get()).typeDescriptor();
-            ExpressionNode expressionNode = initializer.get();
-            if (isParseFunctionFromXmldata(expressionNode)) {
-                validateParseFunctionExpectedType(getCallType(expressionNode).orElse(typeSymbol),
-                        symbol.get().getLocation(), ctx);
-            } else if (isXpathTransformFunction(expressionNode)) {
-                validateXPathTransformFunctionExpectedType(getCallType(expressionNode).orElse(typeSymbol),
-                        symbol.get().getLocation(), ctx);
-            } else {
-                validateAnnotationUsageInAllInlineExpectedTypes(typeSymbol, ctx);
-            }
+            validateAnnotationUsageInAllInlineExpectedTypes(((VariableSymbol) symbol.get()).typeDescriptor(), ctx);
         }
     }
 
@@ -287,12 +295,19 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
                 .anyMatch(supportedMember -> supportedMember.subtypeOf(typeSymbol));
     }
 
+    // The parse functions take typedesc<record {}>, so the type checker already rejects a target that is not a
+    // mapping. The runtime cannot convert to a readonly intersection, and only the annotations of the records the
+    // target can hold need validating.
     private void validateParseFunctionExpectedType(TypeSymbol typeSymbol, Optional<Location> location,
                                                    SyntaxNodeAnalysisContext ctx) {
-        if (isNotValidExpectedType(typeSymbol)) {
-            reportDiagnosticInfo(ctx, location, XmldataDiagnosticCodes.EXPECTED_RECORD_TYPE);
-        }
+        validateParseFunctionExpectedType(typeSymbol, location, ctx, new HashSet<>());
+    }
 
+    private void validateParseFunctionExpectedType(TypeSymbol typeSymbol, Optional<Location> location,
+                                                   SyntaxNodeAnalysisContext ctx, Set<TypeSymbol> visitedTypes) {
+        if (!visitedTypes.add(typeSymbol)) {
+            return;
+        }
         switch (typeSymbol.typeKind()) {
             case RECORD -> {
                 RecordTypeSymbol recordSymbol = (RecordTypeSymbol) typeSymbol;
@@ -300,23 +315,17 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
                 validateXsdModelGroupAnnotations(recordSymbol, ctx);
                 processRecordFieldsType(recordSymbol, ctx);
             }
+            case MAP -> validateParseFunctionExpectedType(((MapTypeSymbol) typeSymbol).typeParam(), location, ctx,
+                    visitedTypes);
             case TYPE_REFERENCE -> validateParseFunctionExpectedType(
-                    ((TypeReferenceTypeSymbol) typeSymbol).typeDescriptor(), location, ctx);
+                    ((TypeReferenceTypeSymbol) typeSymbol).typeDescriptor(), location, ctx, visitedTypes);
+            case INTERSECTION -> reportDiagnosticInfo(ctx, location, XmldataDiagnosticCodes.EXPECTED_RECORD_TYPE);
             case UNION -> {
-                int recordCount = 0;
                 for (TypeSymbol memberTSymbol : ((UnionTypeSymbol) typeSymbol).memberTypeDescriptors()) {
-                    TypeDescKind typeDescKind = getReferredTypeSymbol(memberTSymbol).typeKind();
-                    if (typeDescKind == TypeDescKind.ERROR) {
-                        continue;
-                    }
-                    if (typeDescKind == TypeDescKind.RECORD) {
-                        validateParseFunctionExpectedType(memberTSymbol, location, ctx);
-                        recordCount++;
-                    }
+                    validateParseFunctionExpectedType(memberTSymbol, location, ctx, visitedTypes);
                 }
-                if (recordCount == 0) {
-                    reportDiagnosticInfo(ctx, location, XmldataDiagnosticCodes.EXPECTED_RECORD_TYPE);
-                }
+            }
+            default -> {
             }
         }
     }
@@ -328,31 +337,6 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
         return typeSymbol;
     }
 
-    private boolean isNotValidExpectedType(TypeSymbol typeSymbol) {
-        switch (typeSymbol.typeKind()) {
-            case RECORD, MAP -> {
-                return false;
-            }
-            case TYPE_REFERENCE -> {
-                return isNotValidExpectedType(((TypeReferenceTypeSymbol) typeSymbol).typeDescriptor());
-            }
-            case UNION -> {
-                for (TypeSymbol memberTSymbol : ((UnionTypeSymbol) typeSymbol).memberTypeDescriptors()) {
-                    TypeSymbol referredTypeSymbol = getReferredTypeSymbol(memberTSymbol);
-                    if (referredTypeSymbol.typeKind() == TypeDescKind.ERROR) {
-                        continue;
-                    }
-
-                    if (!(referredTypeSymbol.typeKind() == TypeDescKind.RECORD)) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-        }
-        return true;
-    }
-
     private void processModuleVariableDeclarationNode(ModuleVariableDeclarationNode moduleVariableDeclarationNode,
                                                       SyntaxNodeAnalysisContext ctx) {
         Optional<ExpressionNode> initializer = moduleVariableDeclarationNode.initializer();
@@ -361,21 +345,12 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
         }
 
         Optional<Symbol> symbol = semanticModel.symbol(moduleVariableDeclarationNode.typedBindingPattern());
-        if (symbol.isEmpty()) {
+        // Parse and transform calls are validated by DependentlyTypedCallVisitor.
+        if (symbol.isEmpty() || isParseFunctionFromXmldata(initializer.get())
+                || isXpathTransformFunction(initializer.get())) {
             return;
         }
-        TypeSymbol typeSymbol = ((VariableSymbol) symbol.get()).typeDescriptor();
-
-        ExpressionNode expressionNode = initializer.get();
-        if (isParseFunctionFromXmldata(expressionNode)) {
-            validateParseFunctionExpectedType(getCallType(expressionNode).orElse(typeSymbol),
-                    symbol.get().getLocation(), ctx);
-        } else if (isXpathTransformFunction(expressionNode)) {
-            validateXPathTransformFunctionExpectedType(getCallType(expressionNode).orElse(typeSymbol),
-                    symbol.get().getLocation(), ctx);
-        } else {
-            validateAnnotationUsageInAllInlineExpectedTypes(typeSymbol, ctx);
-        }
+        validateAnnotationUsageInAllInlineExpectedTypes(((VariableSymbol) symbol.get()).typeDescriptor(), ctx);
     }
 
     private void processTypeDefinitionNode(TypeDefinitionNode typeDefinitionNode, SyntaxNodeAnalysisContext ctx) {
@@ -682,10 +657,7 @@ public class XmldataRecordFieldValidator implements AnalysisTask<SyntaxNodeAnaly
 
     private boolean isFunctionCallMatching(ExpressionNode expressionNode,
                                            Predicate<FunctionCallExpressionNode> predicate) {
-        if (expressionNode.kind() == SyntaxKind.CHECK_EXPRESSION) {
-            expressionNode = ((CheckExpressionNode) expressionNode).expression();
-        }
-
+        expressionNode = unwrapCallExpression(expressionNode);
         if (expressionNode.kind() != SyntaxKind.FUNCTION_CALL) {
             return false;
         }

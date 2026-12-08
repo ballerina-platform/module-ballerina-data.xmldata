@@ -128,3 +128,29 @@ function transformOverlappingTypes(xml value, boolean flag) returns error? {
 }
 
 anydata moduleTransform = checkpanic xmldata:transform(xml `<a/>`, `count(//a)`);
+
+type Maps map<int>|map<string>;
+
+type RecordOrMaps record {|string a;|}|Maps;
+
+function nestedUnionAlias() returns RecordOrMaps|error {
+    return xmldata:parseString(XML_STRING);
+}
+
+function readonlyTarget() returns (readonly & Person)|error {
+    return xmldata:parseString(XML_STRING);
+}
+
+function mapOfDuplicateNames() returns record {|string a;|}|map<record {|
+            @xmldata:Name {value: "b"}
+            string a;
+            string b;
+        |}>|error {
+    return xmldata:parseString(XML_STRING);
+}
+
+type Node record {|string name;|}|map<Node>;
+
+function recursiveTarget() returns Node|error {
+    return xmldata:parseString(XML_STRING);
+}
