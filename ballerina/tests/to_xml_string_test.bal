@@ -520,5 +520,9 @@ type RecordWithUnboundPrefixSequence record {|
     groups: ["toXmlString"]
 }
 isolated function testToXmlStringOutcomeParityForUnboundPrefixOnModelGroup() returns error? {
-    check assertToXmlStringOutcomeParity(<RecordWithUnboundPrefixSequence>{id: "1", seq: {age: "1"}});
+    RecordWithUnboundPrefixSequence data = {id: "1", seq: {age: "1"}};
+    // The message comes from a Java exception and is absent in a GraalVM native image,
+    // so only the outcome is compared.
+    test:assertTrue(toXml(data) is Error, msg = "toXml is expected to return an error");
+    test:assertTrue(toXmlString(data) is Error, msg = "toXmlString is expected to return an error");
 }
