@@ -506,3 +506,19 @@ isolated function testToXmlStringParityForMapOfXmlArray() returns error? {
     map<xml[]> data = {"value": [xml `<text>1</text>`, xml `<text>2</text>`]};
     check assertToXmlStringParity(data);
 }
+
+type RecordWithUnboundPrefixSequence record {|
+    string id;
+    @Sequence
+    @Name {
+        value: "p:seq"
+    }
+    OpenSequenceGroup seq;
+|};
+
+@test:Config {
+    groups: ["toXmlString"]
+}
+isolated function testToXmlStringOutcomeParityForUnboundPrefixOnModelGroup() returns error? {
+    check assertToXmlStringOutcomeParity(<RecordWithUnboundPrefixSequence>{id: "1", seq: {age: "1"}});
+}

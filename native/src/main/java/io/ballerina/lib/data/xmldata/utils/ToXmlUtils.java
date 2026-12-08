@@ -412,10 +412,13 @@ public class ToXmlUtils {
                                 options, null, getChildElementType(referredType, recordKey), isSequenceField,
                                 isSequenceField, modelGroupInfo, elementInfo, typeMetadataCache, rootDeclarations,
                                 isElementEmitted ? namespacesOfElem : emittedScope);
+                        // The shell is built even when it is not emitted, so an invalid element
+                        // name fails here exactly as it does in the tree traversal.
+                        String shell = elementShellString(elementKey, allNamespaces, options,
+                                getAttributesMap(value, options, allNamespaces, parentNamespaces), emittedScope,
+                                rootDeclarations);
                         if (isElementEmitted) {
-                            insertElementAround(out, mark, elementShellString(elementKey, allNamespaces, options,
-                                    getAttributesMap(value, options, allNamespaces, parentNamespaces), emittedScope,
-                                    rootDeclarations));
+                            insertElementAround(out, mark, shell);
                         }
                     }
                 }
@@ -465,11 +468,12 @@ public class ToXmlUtils {
                         options, keyObj, childType,
                         isParentSequence, isParentSequenceArray, parentModelGroupInfo, parentElementInfo,
                         typeMetadataCache, rootDeclarations, isParentSequenceArray ? emittedScope : namespacesOfElem);
+                String shell = elementShellString(
+                        StringUtils.fromString(resolveArrayEntryTagKey(arrayEntryTagKey, keyObj, i, childType)),
+                        allNamespaces, options, getAttributesMap(i, options, allNamespaces, parentNamespaces),
+                        emittedScope, rootDeclarations);
                 if (!isParentSequenceArray) {
-                    insertElementAround(out, mark, elementShellString(
-                            StringUtils.fromString(resolveArrayEntryTagKey(arrayEntryTagKey, keyObj, i, childType)),
-                            allNamespaces, options, getAttributesMap(i, options, allNamespaces, parentNamespaces),
-                            emittedScope, rootDeclarations));
+                    insertElementAround(out, mark, shell);
                 }
             }
         } else {
