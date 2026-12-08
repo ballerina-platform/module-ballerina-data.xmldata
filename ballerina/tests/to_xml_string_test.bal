@@ -526,3 +526,27 @@ isolated function testToXmlStringOutcomeParityForUnboundPrefixOnModelGroup() ret
     test:assertTrue(toXml(data) is Error, msg = "toXml is expected to return an error");
     test:assertTrue(toXmlString(data) is Error, msg = "toXmlString is expected to return an error");
 }
+
+@test:Config {
+    groups: ["toXmlString"]
+}
+isolated function testToXmlStringParityForDefaultNamespaceOnRoot() returns error? {
+    map<string> flat = {"attribute_xmlns": "urn:r", a: "1"};
+    check assertToXmlStringParity(flat);
+
+    map<json> nested = {
+        "attribute_xmlns": "urn:r",
+        a: {b: "1", c: {"attribute_x": "1", d: "2"}},
+        e: ["1", "2"],
+        f: [{g: "1", h: {"attribute_y": "2"}}]
+    };
+    check assertToXmlStringParity(nested);
+
+    map<json> withPrefix = {
+        "attribute_xmlns": "urn:r",
+        "attribute_xmlns:p": "urn:p",
+        a: {b: "1", c: {"attribute_p:x": "1"}},
+        k: {"attribute_xmlns": "urn:k", l: {m: "1"}}
+    };
+    check assertToXmlStringParity(withPrefix);
+}
