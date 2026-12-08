@@ -18,6 +18,7 @@
 
 package io.ballerina.lib.data.xmldata.utils;
 
+import io.ballerina.runtime.api.Module;
 import io.ballerina.runtime.api.creators.ErrorCreator;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.values.BError;
@@ -32,6 +33,8 @@ import java.util.ResourceBundle;
  * @since 0.1.0
  */
 public class DiagnosticLog {
+    public static final String PARSE_ERROR = "failed to parse xml";
+    public static final String PARSE_ERROR_PREFIX = PARSE_ERROR + ": ";
     private static final String ERROR_PREFIX = "error";
     private static final String ERROR = "Error";
     private static final ResourceBundle MESSAGES = ResourceBundle.getBundle("error", Locale.getDefault());
@@ -46,8 +49,26 @@ public class DiagnosticLog {
         return MessageFormat.format(msgKey, args);
     }
 
+    public static BError toXmlError(BError error) {
+        Module errorModule = error.getType().getPackage();
+        if (errorModule != null && errorModule.equals(ModuleUtils.getModule())) {
+            return error;
+        }
+        return createXmlError(DataUtils.getPrintableErrorMsg(error), error);
+    }
+
+    public static BError toParseError(BError error) {
+        String message = error.getMessage();
+        return createXmlError(message.startsWith(PARSE_ERROR) ? message
+                : PARSE_ERROR_PREFIX + message, error);
+    }
+
     public static BError createXmlError(String message) {
+        return createXmlError(message, null);
+    }
+
+    public static BError createXmlError(String message, BError cause) {
         return ErrorCreator.createError(ModuleUtils.getModule(), ERROR, StringUtils.fromString(message),
-                null, null);
+                cause, null);
     }
 }
