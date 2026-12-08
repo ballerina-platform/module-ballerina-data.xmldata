@@ -248,3 +248,33 @@ function testRepeatedRestElementAfterAnotherElement() returns error? {
     check assertBothParsers("<R><z><a>1</a><b>2</b><a><c>3</c></a></z></R>", AnyOpenRecord,
             {"z": {"a": [1, {"c": 3}], "b": 2}});
 }
+
+type MixedContentMember record {|
+    string seed;
+    anydata \#content;
+|};
+
+type MixedContentRest record {|
+    string a?;
+    MixedContentMember...;
+|};
+
+// parseAsType does not read #content text after a child element, so only parseString is checked here.
+@test:Config {groups: ["elementTracking"]}
+function testContentTextInRecordRestMember() returns error? {
+    MixedContentRest a = check parseString("<R><x><seed>s</seed>1</x><y><seed>t</seed>2</y><a>A</a></R>");
+    test:assertEquals(a, {"x": {seed: "s", "#content": 1}, "y": {seed: "t", "#content": 2}, a: "A"});
+
+    MixedContentRest b = check parseString("<R><x>1<seed>s</seed></x><a>A</a></R>");
+    test:assertEquals(b, {"x": {seed: "s", "#content": 1}, a: "A"});
+}
+
+type AnydataNamedLikeTextField record {|
+    anydata value;
+|};
+
+@test:Config {groups: ["elementTracking"]}
+function testAnydataFieldNamedLikeTextField() returns error? {
+    check assertBothParsers("<R><value>5</value></R>", AnydataNamedLikeTextField, {value: 5},
+            options = {textFieldName: "value"});
+}

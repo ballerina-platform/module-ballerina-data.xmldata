@@ -303,7 +303,8 @@ class XmlParser {
         }
 
         String textFieldName = xmlParserData.textFieldName;
-        if (currentField == null) {
+        boolean isContentOfCurrentNode = currentField == null;
+        if (isContentOfCurrentNode) {
             QualifiedName contentQName = QualifiedNameFactory.createQualifiedName("", textFieldName, "",
                     xmlParserData.useSemanticEquality);
             if (!xmlParserData.fieldHierarchy.peek().contains(contentQName)) {
@@ -354,9 +355,15 @@ class XmlParser {
                     xmlParserData);
             case TypeTags.ARRAY_TAG ->
                     addTextToCurrentNodeIfExpTypeIsArray((ArrayType) fieldType, bFieldName, bText, xmlParserData);
-            case TypeTags.ANYDATA_TAG, TypeTags.JSON_TAG -> convertTextAndUpdateCurrentNode(xmlParserData.currentNode,
-                    (BMap<BString, Object>) xmlParserData.nodesStack.pop(),
-                    bFieldName, bText, fieldType, xmlParserData);
+            case TypeTags.ANYDATA_TAG, TypeTags.JSON_TAG -> {
+                if (isContentOfCurrentNode) {
+                    xmlParserData.currentNode.put(bFieldName, convertStringToRestExpType(bText, fieldType));
+                } else {
+                    convertTextAndUpdateCurrentNode(xmlParserData.currentNode,
+                            (BMap<BString, Object>) xmlParserData.nodesStack.pop(),
+                            bFieldName, bText, fieldType, xmlParserData);
+                }
+            }
             default -> xmlParserData.currentNode.put(bFieldName, convertStringToRestExpType(bText, fieldType));
         }
     }
