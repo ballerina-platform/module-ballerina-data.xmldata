@@ -410,3 +410,99 @@ isolated function testToXmlStringErrorParityForElementOccurrence() returns error
     check assertToXmlStringOutcomeParity(<RecordWithElementOccurrence>{counts: []});
     check assertToXmlStringOutcomeParity(<RecordWithElementOccurrence>{counts: [1]});
 }
+
+@Namespace {
+    uri: "a>b",
+    prefix: "q"
+}
+type RecordInUnusualNamespace record {|
+    InnerWithAttribute inner;
+    string tail;
+|};
+
+type InnerWithAttribute record {|
+    @Attribute
+    string at;
+    string x;
+|};
+
+@test:Config {
+    groups: ["toXmlString"]
+}
+isolated function testToXmlStringParityForNamespaceUriWithMarkupChars() returns error? {
+    RecordInUnusualNamespace data = {inner: {at: "v > \"w\" 'z'", x: "1"}, tail: "t"};
+    check assertToXmlStringParity(data);
+}
+
+type OpenSequenceGroup record {
+    @SequenceOrder {
+        value: 1
+    }
+    string age;
+};
+
+type RecordWithOpenSequenceGroup record {|
+    string id;
+    @Sequence
+    OpenSequenceGroup seq;
+|};
+
+type RecordWithOnlyOpenSequenceGroup record {|
+    @Sequence
+    OpenSequenceGroup seq;
+|};
+
+type RecordWithOpenSequenceGroupArray record {|
+    string id;
+    @Sequence {
+        minOccurs: 1,
+        maxOccurs: 2
+    }
+    OpenSequenceGroup[] seq;
+|};
+
+@test:Config {
+    groups: ["toXmlString"]
+}
+isolated function testToXmlStringParityForNamespaceOnModelGroupValue() returns error? {
+    OpenSequenceGroup defaultNs = {age: "1"};
+    defaultNs["attribute_xmlns"] = "http://d.com";
+    check assertToXmlStringParity(<RecordWithOpenSequenceGroup>{id: "1", seq: defaultNs});
+    check assertToXmlStringParity(<RecordWithOnlyOpenSequenceGroup>{seq: defaultNs});
+
+    OpenSequenceGroup prefixedNs = {age: "1"};
+    prefixedNs["attribute_xmlns:p"] = "http://p.com";
+    check assertToXmlStringParity(<RecordWithOpenSequenceGroup>{id: "1", seq: prefixedNs});
+    check assertToXmlStringParity(<RecordWithOnlyOpenSequenceGroup>{seq: prefixedNs});
+    check assertToXmlStringParity(<RecordWithOpenSequenceGroupArray>{id: "1", seq: [defaultNs, prefixedNs]});
+}
+
+type RecordWithSingleXmlField record {|
+    xml payload;
+|};
+
+@test:Config {
+    groups: ["toXmlString"]
+}
+isolated function testToXmlStringParityForSingleNonJsonField() returns error? {
+    RecordWithSingleXmlField data = {payload: xml `<a/>`};
+    check assertToXmlStringOutcomeParity(data);
+}
+
+@test:Config {
+    groups: ["toXmlString"]
+}
+isolated function testToXmlStringParityForMixedAnydataAnyArray() returns error? {
+    RecordWithAnydataAnyArray data = {id: "1", anyElement: [<PersonInfo>{age: 1, country: "LK"}, "text", 5]};
+    string result = check toXmlString(data);
+    test:assertTrue(result.includes("<anyElement>text</anyElement><anyElement>5</anyElement>"), msg = result);
+    check assertToXmlStringParity(data);
+}
+
+@test:Config {
+    groups: ["toXmlString"]
+}
+isolated function testToXmlStringParityForMapOfXmlArray() returns error? {
+    map<xml[]> data = {"value": [xml `<text>1</text>`, xml `<text>2</text>`]};
+    check assertToXmlStringParity(data);
+}

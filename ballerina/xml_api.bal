@@ -214,6 +214,9 @@ isolated function getModifiedRecord(map<anydata> mapValue, string textFieldName,
 #
 # The produced text is the same as `toXml(mapValue, options).toString()`.
 #
+# A `map<xml>` or `map<xml[]>` source is the exception to the memory behavior: it is
+# converted through `toXml` and then serialized.
+#
 # + mapValue - The `Map` or `Record` representation source to be converted to XML text
 # + options - The `xmldata:Options` record for XML conversion properties
 # + return - XML text representation of the given source if the source is

@@ -59,6 +59,8 @@ public class ToXmlUtils {
     private static final BString XMLNS_NAMESPACE_URI = StringUtils.fromString("http://www.w3.org/2000/xmlns/");
     private static final BString ATTRIBUTE_PREFIX = StringUtils.fromString("attribute_");
     private static final BString XMLNS = StringUtils.fromString("xmlns");
+    private static final String ANY_MARKER = "@Any:";
+    private static final HashMap<String, Integer> NO_SEQUENCE_PRIORITY_ORDER = new HashMap<>(0);
 
     /**
      * Annotation-derived metadata of a record type, computed once per type per conversion.
@@ -225,7 +227,7 @@ public class ToXmlUtils {
                 StringBuilder out = new StringBuilder();
                 traverseRecordAndGenerateXmlString(out, jsonValue, allNamespaces,
                         getEmptyStringMap(), options, null, type, false, false, null, null, typeMetadataCache,
-                        rootDeclarations);
+                        rootDeclarations, getEmptyStringMap());
                 insertElementAround(out, 0, elementShellString(
                         rootTag == null ? StringUtils.fromString(Constants.ROOT) : rootTagBstring,
                         allNamespaces, options,
@@ -234,10 +236,16 @@ public class ToXmlUtils {
                 return StringUtils.fromString(out.toString());
             }
 
-            // Unlike the tree twin, jsonValue is always a map here: toXmlString routes
-            // record-typed input through the json[] branch and map input through toJson().
-            BMap<BString, Object> jMap = (BMap<BString, Object>) ValueUtils
-                    .convert(jsonValue, Constants.JSON_MAP_TYPE);
+            BMap<BString, Object> jMap;
+            try {
+                jMap = (BMap<BString, Object>) ValueUtils
+                        .convert(jsonValue, Constants.JSON_MAP_TYPE);
+            } catch (BError e) {
+                // Same fallback as the tree twin: a value that is not a JSON map (for
+                // example a record whose only field holds an xml value) becomes a text node.
+                return StringUtils.fromString(jsonValue == null ? Constants.EMPTY_STRING
+                        : CreateText.createText(StringUtils.fromString(jsonValue.toString())).toString());
+            }
 
             if (jMap.isEmpty()) {
                 return StringUtils.fromString(Constants.EMPTY_STRING);
@@ -269,7 +277,7 @@ public class ToXmlUtils {
                 traverseRecordAndGenerateXmlString(out, value, allNamespaces, getEmptyStringMap(),
                         options, key, getChildElementType(referredType, recordKey), isSequenceField, isSequenceField,
                         parentModelGroupInfo, elementInfo, typeMetadataCache,
-                        getNamespacesMap(value, options, getEmptyStringMap()));
+                        getNamespacesMap(value, options, getEmptyStringMap()), getEmptyStringMap());
                 insertElementAround(out, 0, elementShellString(rootTag == null
                                 ? StringUtils.fromString(Constants.ROOT) : rootTagBstring,
                         allNamespaces, options, getAttributesMap(value, options, allNamespaces, getEmptyStringMap()),
@@ -288,10 +296,13 @@ public class ToXmlUtils {
             }
 
             StringBuilder out = new StringBuilder();
+            // A model-group value's own element is not emitted, so the declarations it
+            // carries are not in scope for its children and must be written on them.
             traverseRecordAndGenerateXmlString(out, value, allNamespaces, getEmptyStringMap(),
                     options, null, getChildElementType(referredType, recordKey), isSequenceField,
                     isSequenceField, parentModelGroupInfo, elementInfo, typeMetadataCache,
-                    getNamespacesMap(value, options, getEmptyStringMap()));
+                    isContainsModelGroup ? getEmptyStringMap()
+                            : getNamespacesMap(value, options, getEmptyStringMap()), getEmptyStringMap());
             String shell = elementShellString(key, allNamespaces, options,
                     getAttributesMap(value, options, allNamespaces, getEmptyStringMap()), getEmptyStringMap(),
                     getEmptyStringMap());
@@ -314,6 +325,9 @@ public class ToXmlUtils {
      * Elements are wrapped in place via {@link #insertElementAround}, so no intermediate
      * {@code BXml} nodes or per-level string copies are created.
      *
+     * <p>Keep this in step with {@link #traverseRecordAndGenerateXml}: any change to the
+     * ordering, validation, or naming rules must be made in both.
+     *
      * @param out               the shared builder the markup is written into
      * @param jNode             the value whose children are being converted
      * @param allNamespaces     all namespace declarations seen so far (mutated)
@@ -327,6 +341,10 @@ public class ToXmlUtils {
      * @param parentElementInfo the parent's XSD element metadata, if any
      * @param typeMetadataCache the per-conversion type metadata cache
      * @param rootDeclarations  namespace declarations emitted on the root element
+     * @param emittedScope      namespace declarations of the nearest enclosing element that is
+     *                          actually written to the output. It differs from
+     *                          {@code parentNamespaces} below a model-group value or a
+     *                          sequence-array item, whose own element is dropped
      * @throws BError on XSD occurrence violations
      */
     private static void traverseRecordAndGenerateXmlString(StringBuilder out, Object jNode,
@@ -335,7 +353,7 @@ public class ToXmlUtils {
             boolean isParentSequence, boolean isParentSequenceArray,
             ModelGroupInfo parentModelGroupInfo, ElementInfo parentElementInfo,
             IdentityHashMap<Type, TypeMetadata> typeMetadataCache,
-            BMap<BString, BString> rootDeclarations) throws BError {
+            BMap<BString, BString> rootDeclarations, BMap<BString, BString> emittedScope) throws BError {
         BMap<BString, BString> namespacesOfElem;
         String attributePrefix = options.get(Constants.ATTRIBUTE_PREFIX).toString();
         Type referredType = TypeUtils.getReferredType(type);
@@ -349,7 +367,7 @@ public class ToXmlUtils {
             BMap<BString, Object> mapNode = (BMap<BString, Object>) jMap;
             BString[] orderedRecordKeysIfXsdSequencePresent = DataUtils.getOrderedRecordKeysIfXsdSequencePresent(
                     mapNode, isParentSequence ? typeMetadata.xsdSequencePriorityOrderWhenInSequence
-                            : DataUtils.getXsdSequencePriorityOrder(referredType, false), referredType);
+                            : NO_SEQUENCE_PRIORITY_ORDER, referredType);
 
             if (parentModelGroupInfo instanceof ChoiceInfo) {
                 validateChoiceFields(parentModelGroupInfo, jMap, elementInfoRelatedFieldNames,
@@ -381,22 +399,23 @@ public class ToXmlUtils {
                     addNamespaces(allNamespaces, namespacesOfElem);
                     if (value instanceof BArray) {
                         BString keyToPass = isAnyArrayFieldKey(referredType, recordKey, value)
-                                ? StringUtils.fromString("@Any:" + k.getValue()) : k;
+                                ? StringUtils.fromString(ANY_MARKER + k.getValue()) : k;
                         traverseRecordAndGenerateXmlString(out, value, allNamespaces, namespacesOfElem,
                                 options, keyToPass, getChildElementType(referredType, recordKey),
                                 isSequenceField, isSequenceField, modelGroupInfo, elementInfo, typeMetadataCache,
-                                rootDeclarations);
+                                rootDeclarations, emittedScope);
                     } else {
                         BString elementKey = resolveAnyAnnotatedElementKey(referredType, recordKey, k);
+                        boolean isElementEmitted = !isContainsModelGroup || isParentSequenceArray;
                         int mark = out.length();
                         traverseRecordAndGenerateXmlString(out, value, allNamespaces, namespacesOfElem,
                                 options, null, getChildElementType(referredType, recordKey), isSequenceField,
-                                isSequenceField, modelGroupInfo, elementInfo, typeMetadataCache, rootDeclarations);
-                        String shell = elementShellString(elementKey, allNamespaces, options,
-                                getAttributesMap(value, options, allNamespaces, parentNamespaces), parentNamespaces,
-                                rootDeclarations);
-                        if (!isContainsModelGroup || isParentSequenceArray) {
-                            insertElementAround(out, mark, shell);
+                                isSequenceField, modelGroupInfo, elementInfo, typeMetadataCache, rootDeclarations,
+                                isElementEmitted ? namespacesOfElem : emittedScope);
+                        if (isElementEmitted) {
+                            insertElementAround(out, mark, elementShellString(elementKey, allNamespaces, options,
+                                    getAttributesMap(value, options, allNamespaces, parentNamespaces), emittedScope,
+                                    rootDeclarations));
                         }
                     }
                 }
@@ -445,29 +464,12 @@ public class ToXmlUtils {
                 traverseRecordAndGenerateXmlString(out, i, allNamespaces, namespacesOfElem,
                         options, keyObj, childType,
                         isParentSequence, isParentSequenceArray, parentModelGroupInfo, parentElementInfo,
-                        typeMetadataCache, rootDeclarations);
-                String elementTagKey = arrayEntryTagKey;
-                boolean isAnyAnnotatedField = keyObj instanceof BString fieldNameBString &&
-                        fieldNameBString.getValue().startsWith("@Any:");
-
-                if (isAnyAnnotatedField && i instanceof BMap) {
-                    Type elementValueType = TypeUtils.getType(i);
-                    Type referredElementType = TypeUtils.getReferredType(elementValueType);
-                    if (referredElementType instanceof RecordType recordValueType) {
-                        elementTagKey = getRecordTypeName(recordValueType);
-                    } else {
-                        // Fallback to declared child type if runtime type is not a RecordType
-                        Type referredChildType = TypeUtils.getReferredType(childType);
-                        if (referredChildType instanceof RecordType recordChildType) {
-                            elementTagKey = getRecordTypeName(recordChildType);
-                        }
-                    }
-                }
-                String shell = elementShellString(StringUtils.fromString(elementTagKey),
-                        allNamespaces, options, getAttributesMap(i, options, allNamespaces, parentNamespaces),
-                        parentNamespaces, rootDeclarations);
+                        typeMetadataCache, rootDeclarations, isParentSequenceArray ? emittedScope : namespacesOfElem);
                 if (!isParentSequenceArray) {
-                    insertElementAround(out, mark, shell);
+                    insertElementAround(out, mark, elementShellString(
+                            StringUtils.fromString(resolveArrayEntryTagKey(arrayEntryTagKey, keyObj, i, childType)),
+                            allNamespaces, options, getAttributesMap(i, options, allNamespaces, parentNamespaces),
+                            emittedScope, rootDeclarations));
                 }
             }
         } else {
@@ -566,7 +568,10 @@ public class ToXmlUtils {
         putScopeDeclarations(scopeDeclarations, nearestScope);
         BXml wrapper = CreateElement.createElement(StringUtils.fromString("w"), scopeDeclarations, element);
         String serialized = wrapper.toString();
-        int openTagEnd = serialized.indexOf('>');
+        // The wrapper's open tag ends where the element's begins. A lone '>' is not a
+        // reliable boundary, because the serializer leaves '>' unescaped in attribute and
+        // namespace values; "><" is, because '<' is always escaped there.
+        int openTagEnd = serialized.indexOf("><");
         return serialized.substring(openTagEnd + 1, serialized.length() - "</w>".length());
     }
 
@@ -647,6 +652,12 @@ public class ToXmlUtils {
                 + emptyElementString.substring(boundary + 1);
     }
 
+    /**
+     * Walks a record or map value and builds its children as an {@code xml} value.
+     *
+     * <p>Keep this in step with {@link #traverseRecordAndGenerateXmlString}, which applies
+     * the same ordering, validation, and naming rules while writing text directly.
+     */
     private static BXml traverseRecordAndGenerateXml(Object jNode, BMap<BString, BString> allNamespaces,
             BMap<BString, BString> parentNamespaces, BMap<BString, Object> options, Object keyObj, Type type,
             boolean isParentSequence, boolean isParentSequenceArray,
@@ -671,7 +682,7 @@ public class ToXmlUtils {
             BMap<BString, Object> mapNode = (BMap<BString, Object>) jMap;
             BString[] orderedRecordKeysIfXsdSequencePresent = DataUtils.getOrderedRecordKeysIfXsdSequencePresent(
                     mapNode, isParentSequence ? typeMetadata.xsdSequencePriorityOrderWhenInSequence
-                            : DataUtils.getXsdSequencePriorityOrder(referredType, false), referredType);
+                            : NO_SEQUENCE_PRIORITY_ORDER, referredType);
 
             if (parentModelGroupInfo instanceof ChoiceInfo) {
                 validateChoiceFields(parentModelGroupInfo, jMap, elementInfoRelatedFieldNames,
@@ -703,7 +714,7 @@ public class ToXmlUtils {
                     addNamespaces(allNamespaces, namespacesOfElem);
                     if (value instanceof BArray) {
                         BString keyToPass = isAnyArrayFieldKey(referredType, recordKey, value)
-                                ? StringUtils.fromString("@Any:" + k.getValue()) : k;
+                                ? StringUtils.fromString(ANY_MARKER + k.getValue()) : k;
 
                         childElement = traverseRecordAndGenerateXml(value, allNamespaces, namespacesOfElem, options,
                                 keyToPass,
@@ -765,25 +776,7 @@ public class ToXmlUtils {
                             options, keyObj, childType,
                             isParentSequence, isParentSequenceArray, parentModelGroupInfo, parentElementInfo,
                             typeMetadataCache);
-                    String elementTagKey = arrayEntryTagKey;
-                    boolean isAnyAnnotatedField = keyObj instanceof BString fieldNameBString && 
-                            fieldNameBString.getValue().startsWith("@Any:");
-                    
-                    if (isAnyAnnotatedField && i instanceof BMap) {
-                        String actualFieldName = ((BString) keyObj).getValue().substring("@Any:".length());
-                        arrayEntryTagKey = actualFieldName;
-                        Type elementValueType = TypeUtils.getType(i);
-                        Type referredElementType = TypeUtils.getReferredType(elementValueType);
-                        if (referredElementType instanceof RecordType recordValueType) {
-                            elementTagKey = getRecordTypeName(recordValueType);
-                        } else {
-                            // Fallback to declared child type if runtime type is not a RecordType
-                            Type referredChildType = TypeUtils.getReferredType(childType);
-                            if (referredChildType instanceof RecordType recordChildType) {
-                                elementTagKey = getRecordTypeName(recordChildType);
-                            }
-                        }
-                    }
+                    String elementTagKey = resolveArrayEntryTagKey(arrayEntryTagKey, keyObj, i, childType);
                     childElement = getElementFromRecordMember(StringUtils.fromString(elementTagKey),
                         inner,
                         allNamespaces, options, getAttributesMap(i, options, allNamespaces, parentNamespaces));
@@ -804,6 +797,35 @@ public class ToXmlUtils {
             xNode = Concat.concat(childParts.toArray());
         }
         return xNode;
+    }
+
+    /**
+     * Resolves the element name of an array entry. Entries of an {@code @xmldata:Any}
+     * array arrive with the internal {@code @Any:<field>} marker as their key: record
+     * entries are named after their record type, and every other entry (scalars, plain
+     * maps) is named after the field, so the marker never reaches the element name.
+     *
+     * @param arrayEntryTagKey the entry name derived from the field key or entry-tag option
+     * @param keyObj           the field key the array was traversed with, or {@code null}
+     * @param entry            the array entry being converted
+     * @param childType        the declared element type of the array
+     * @return the element name to use for the entry
+     */
+    private static String resolveArrayEntryTagKey(String arrayEntryTagKey, Object keyObj, Object entry,
+                                                  Type childType) {
+        if (!(keyObj instanceof BString fieldNameBString) || !fieldNameBString.getValue().startsWith(ANY_MARKER)) {
+            return arrayEntryTagKey;
+        }
+        if (entry instanceof BMap) {
+            if (TypeUtils.getReferredType(TypeUtils.getType(entry)) instanceof RecordType recordValueType) {
+                return getRecordTypeName(recordValueType);
+            }
+            // Fallback to declared child type if runtime type is not a RecordType
+            if (TypeUtils.getReferredType(childType) instanceof RecordType recordChildType) {
+                return getRecordTypeName(recordChildType);
+            }
+        }
+        return fieldNameBString.getValue().substring(ANY_MARKER.length());
     }
 
     /**
