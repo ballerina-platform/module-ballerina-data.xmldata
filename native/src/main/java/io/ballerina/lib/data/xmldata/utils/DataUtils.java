@@ -459,17 +459,32 @@ public class DataUtils {
         validateFixedLengthArrays(analyzerData, currentMapValue);
     }
 
+    // An array field with a default value already holds an array before its first element is read.
+    public static boolean isFirstArrayElement(Object currentValue, String fieldName, XmlAnalyzerMetaData data) {
+        return currentValue == null || !data.arrayIndexes.peek().containsKey(fieldName);
+    }
+
     public static void validateFixedLengthArrays(XmlAnalyzerMetaData analyzerData,
                                                  BMap<BString, Object> mapValue) {
         if (analyzerData.arrayIndexes.isEmpty()) {
             return;
         }
+        Map<String, Field> fields = TypeUtils.getReferredType(mapValue.getType()) instanceof RecordType recordType
+                ? recordType.getFields() : Map.of();
         for (String fieldName : analyzerData.arrayIndexes.peek().keySet()) {
             Object value = mapValue.get(StringUtils.fromString(fieldName));
-            if (value instanceof BArray bArray && hasUnfilledMember(bArray)) {
+            if (value instanceof BArray bArray && hasUnfilledMember(bArray) && !isUnionField(fields.get(fieldName))) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.ARRAY_SIZE_MISMATCH);
             }
         }
+    }
+
+    // The member of a union field is chosen before the number of elements is known, so a too-short closed array
+    // member keeps its () slots, as before, instead of failing a value that another member could hold.
+    private static boolean isUnionField(Field field) {
+        return field != null && TypeUtils.getReferredType(field.getFieldType()) instanceof UnionType unionType
+                && unionType.getMemberTypes().stream()
+                        .filter(member -> TypeUtils.getReferredType(member).getTag() != TypeTags.NULL_TAG).count() > 1;
     }
 
     // A closed array whose member type has no filler value keeps () in the slots no value was read into.

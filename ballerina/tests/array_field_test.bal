@@ -267,3 +267,41 @@ function testFixedLengthArrayFieldInModelGroupWithTooFewElements() {
             xml `<r><p><name>x</name></p><p><name>y</name></p><q>a</q><tail>t</tail></r>`);
     test:assertEquals(f, {seq: {p: [{name: "x"}, {name: "y"}], q: "a"}, tail: "t"});
 }
+
+type UnionClosedAndSingle record {|
+    TeamMember[2]|TeamMember member;
+|};
+
+type UnionClosedAndOpen record {|
+    TeamMember[2]|TeamMember[] member;
+|};
+
+// The member of a union field is chosen before the number of elements is known, so a too-short closed array
+// member keeps its () slot, as before.
+@test:Config {groups: ["arrayFields"]}
+function testTooFewElementsInUnionField() returns error? {
+    string input = "<R><member><name>a</name></member></R>";
+    UnionClosedAndSingle a = check parseString(input);
+    test:assertEquals(a.member, [{name: "a"}, ()]);
+    UnionClosedAndSingle b = check parseAsType(check xml:fromString(input));
+    test:assertEquals(b.member, [{name: "a"}, ()]);
+    UnionClosedAndOpen c = check parseString(input);
+    test:assertEquals(c.member, [{name: "a"}, ()]);
+    UnionClosedAndOpen d = check parseAsType(check xml:fromString(input));
+    test:assertEquals(d.member, [{name: "a"}, ()]);
+}
+
+type NilableClosedArray record {|
+    TeamMember[2]? member;
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testTooFewElementsInNilableClosedArrayField() {
+    string input = "<R><member><name>a</name></member></R>";
+    NilableClosedArray|error a = parseString(input);
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), "array size is not compatible with the expected size");
+    NilableClosedArray|error b = parseAsType(checkpanic xml:fromString(input));
+    test:assertTrue(b is Error);
+    test:assertEquals((<error>b).message(), "array size is not compatible with the expected size");
+}
