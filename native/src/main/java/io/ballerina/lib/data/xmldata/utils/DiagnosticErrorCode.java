@@ -57,7 +57,8 @@ public enum DiagnosticErrorCode {
     INVALID_XML("XML_ERROR_0029", "invalid.xml"),
     ATTRIBUTE_CANNOT_CONVERT_INTO_ARRAY_TYPE("XML_ERROR_0031",
             "attributes.cannot.convert.to.array.type"),
-    CANNOT_CONVERT_ATTRIBUTE_TO_ARRAY_TYPE("XML_ERROR_0032", "cannot.convert.attributes.to.array.type");
+    CANNOT_CONVERT_ATTRIBUTE_TO_ARRAY_TYPE("XML_ERROR_0032", "cannot.convert.attributes.to.array.type"),
+    ATTRIBUTE_CANNOT_CONVERT_INTO_TYPE("XML_ERROR_0034", "attribute.cannot.convert.into.type");
 
     String diagnosticId;
     String messageKey;

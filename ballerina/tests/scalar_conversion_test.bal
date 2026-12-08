@@ -91,24 +91,26 @@ type OptionalIntAttribute record {|
 |};
 
 @test:Config {groups: ["scalarConversion"]}
-function testUnconvertibleAttributeValue() {
-    string expected = "'string' value 'not-an-int' cannot be converted to 'int'";
+function testUnconvertibleAttributeValue() returns error? {
+    string expected = "attribute 'id' value 'not-an-int' cannot be converted into the type 'int'";
 
     RequiredIntAttribute|error a = parseString("<r id=\"not-an-int\"/>");
     test:assertTrue(a is Error);
     test:assertEquals((<error>a).message(), expected);
 
-    OptionalIntAttribute|error b = parseString("<r id=\"not-an-int\"/>");
-    test:assertTrue(b is Error);
-    test:assertEquals((<error>b).message(), expected);
-
     RequiredIntAttribute|error c = parseAsType(xml `<r id="not-an-int"/>`);
     test:assertTrue(c is Error);
     test:assertEquals((<error>c).message(), expected);
 
-    OptionalIntAttribute|error d = parseAsType(xml `<r id="not-an-int"/>`);
-    test:assertTrue(d is Error);
-    test:assertEquals((<error>d).message(), expected);
+    // An optional attribute that does not convert is left out, as before attribute values were checked.
+    OptionalIntAttribute b = check parseString("<r id=\"not-an-int\"/>");
+    test:assertEquals(b, {});
+    OptionalIntAttribute d = check parseAsType(xml `<r id="not-an-int"/>`);
+    test:assertEquals(d, {});
+    OptionalIntAttribute f = check parseString("<r id=\" 5 \"/>");
+    test:assertEquals(f, {});
+    OptionalIntAttribute g = check parseAsType(xml `<r id=""/>`);
+    test:assertEquals(g, {});
 
     OptionalIntAttribute|error e = parseString("<r id=\"5\"/>");
     test:assertEquals(e, {id: 5});
@@ -276,16 +278,16 @@ type NilableIntAttribute record {|
 |};
 
 @test:Config {groups: ["scalarConversion"]}
-function testUnconvertibleUnionAttributeValue() {
-    string expected = "'string' value 'abc' cannot be converted to 'int?'";
-
-    NilableIntAttribute|error a = parseAsType(xml `<r id="abc"/>`);
-    test:assertTrue(a is Error);
-    test:assertEquals((<error>a).message(), expected);
-
-    NilableIntAttribute|error b = parseString("<r id=\"abc\"/>");
-    test:assertTrue(b is Error);
-    test:assertEquals((<error>b).message(), expected);
+function testUnconvertibleUnionAttributeValue() returns error? {
+    // As before attribute values were checked, a nilable attribute field takes () for a value that does not convert.
+    NilableIntAttribute a = check parseAsType(xml `<r id="abc"/>`);
+    test:assertEquals(a, {id: ()});
+    NilableIntAttribute b = check parseString("<r id=\"abc\"/>");
+    test:assertEquals(b, {id: ()});
+    NilableIntAttribute c = check parseString("<r id=\"\"/>");
+    test:assertEquals(c, {id: ()});
+    NilableIntAttribute d = check parseAsType(xml `<r id=""/>`);
+    test:assertEquals(d, {id: ()});
 }
 
 type ClosedTextArrayUnion record {|
@@ -334,4 +336,57 @@ function testAnydataAttribute() {
     test:assertEquals(c, {id: "abc"});
     AnydataAttribute|error d = parseAsType(xml `<r id="abc"/>`);
     test:assertEquals(d, {id: "abc"});
+}
+
+type EmptyStringAttributes record {|
+    @Attribute
+    string? name;
+    @Attribute
+    anydata tag;
+    @Attribute
+    int? code?;
+    @Name {value: "user-id"}
+    @Attribute
+    int userId?;
+|};
+
+type RenamedRequiredAttribute record {|
+    @Name {value: "user-id"}
+    @Attribute
+    int userId;
+|};
+
+@test:Config {groups: ["scalarConversion"]}
+function testEmptyAttributeValues() returns error? {
+    string input = "<r name=\"\" tag=\"\" code=\"\"/>";
+    EmptyStringAttributes a = check parseString(input);
+    test:assertEquals(a, {name: "", tag: ""});
+    EmptyStringAttributes b = check parseAsType(check xml:fromString(input));
+    test:assertEquals(b, {name: "", tag: ""});
+
+    RenamedRequiredAttribute|error c = parseString("<r user-id=\"x\"/>");
+    test:assertEquals((<error>c).message(), "attribute 'user-id' value 'x' cannot be converted into the type 'int'");
+    RenamedRequiredAttribute|error d = parseAsType(xml `<r user-id="x"/>`);
+    test:assertEquals((<error>d).message(), "attribute 'user-id' value 'x' cannot be converted into the type 'int'");
+}
+
+type DefaultedAttributes record {|
+    @Attribute
+    int? a = 3;
+    @Attribute
+    int b = 5;
+|};
+
+@test:Config {groups: ["scalarConversion"]}
+function testUnconvertedAttributeKeepsDefaultAndNil() returns error? {
+    string input = "<r a=\"\" b=\"abc\"/>";
+    DefaultedAttributes a = check parseString(input);
+    test:assertEquals(a, {a: 3, b: 5});
+    DefaultedAttributes b = check parseAsType(check xml:fromString(input));
+    test:assertEquals(b, {a: 3, b: 5});
+
+    NilableIntAttribute c = check parseString("<r id=\" \"/>");
+    test:assertEquals(c, {id: ()});
+    NilableIntAttribute d = check parseAsType(xml `<r id="abc"/>`);
+    test:assertEquals(d, {id: ()});
 }

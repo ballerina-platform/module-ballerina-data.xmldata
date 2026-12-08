@@ -205,13 +205,9 @@ class XmlTraversal {
             BString fieldName = StringUtils.fromString(currentField.getFieldName());
             Object value = mapValue.get(fieldName);
             if (value instanceof BArray array && !fieldName.getValue().equals(textFieldName)
-                    && array.getType() instanceof ArrayType arrayType
-                    && arrayType.getState() == ArrayType.ArrayState.CLOSED) {
-                Integer currentIndex = analyzerData.arrayIndexes.peek().get(fieldName.getValue());
-                if (currentIndex != null && arrayType.getSize() <= currentIndex) {
-                    DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(analyzerData.allowDataProjection);
-                    return;
-                }
+                    && DataUtils.isPastClosedArraySize(array.getType(), fieldName.getValue(), analyzerData)) {
+                DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(analyzerData.allowDataProjection);
+                return;
             }
             if (fieldType.getTag() == TypeTags.UNION_TAG) {
                 XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
@@ -266,7 +262,7 @@ class XmlTraversal {
             if (isText) {
                 return DataUtils.convertStringToExpType(StringUtils.fromString(xml.toString()), type);
             }
-            if (isXmlTextTarget(type) && xml.getNodeType() == XmlNodeType.ELEMENT) {
+            if (DataUtils.isXmlTextType(type) && xml.getNodeType() == XmlNodeType.ELEMENT) {
                 return getElementText((BXmlItem) xml, type);
             }
             if (!canHoldXml(type)) {
@@ -282,14 +278,6 @@ class XmlTraversal {
                 referredType = TypeUtils.getReferredType(((ArrayType) referredType).getElementType());
             }
             return TypeTags.isXMLTypeTag(referredType.getTag()) || referredType.getTag() == TypeTags.ANYDATA_TAG;
-        }
-
-        private boolean isXmlTextTarget(Type fieldType) {
-            Type type = TypeUtils.getReferredType(fieldType);
-            if (type.getTag() == TypeTags.ARRAY_TAG) {
-                type = TypeUtils.getReferredType(((ArrayType) type).getElementType());
-            }
-            return type.getTag() == TypeTags.XML_TEXT_TAG;
         }
 
         // An xml:Text value can hold the text of an element, but not its child elements.
@@ -1135,15 +1123,23 @@ class XmlTraversal {
                             field.getFieldName(), fieldType);
                 }
 
+                BString value = attributeMap.get(key);
+                Object convertedValue;
                 try {
-                    currentNode.put(StringUtils.fromString(field.getFieldName()),
-                            DataUtils.convertStringToExpType(attributeMap.get(key), fieldType));
+                    convertedValue = DataUtils.convertStringToExpType(value, fieldType);
                 } catch (Exception e) {
-                    if (isDeclaredAttribute && e instanceof BError error) {
-                        throw error;
+                    if (!isDeclaredAttribute || !(e instanceof BError)
+                            || DataUtils.keepsFieldForUnconvertedAttribute(field)) {
+                        // For an undeclared attribute, the type is that of an element with the same name.
+                        continue;
                     }
-                    // Ignore: Expected type will mismatch when element and attribute having same name.
+                    if (!TypeUtils.getReferredType(fieldType).isNilable()) {
+                        throw DataUtils.getAttributeConversionError(field,
+                                key.getValue().substring(key.getValue().lastIndexOf('}') + 1), value.getValue());
+                    }
+                    convertedValue = null;
                 }
+                currentNode.put(StringUtils.fromString(field.getFieldName()), convertedValue);
             }
         }
 

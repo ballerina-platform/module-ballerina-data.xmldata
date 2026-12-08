@@ -649,6 +649,47 @@ public class DataUtils {
         return TypeTags.isXMLTypeTag(elementType.getTag());
     }
 
+    // As before attribute values were checked, a value that does not convert leaves an optional field out and
+    // keeps a default value.
+    public static boolean keepsFieldForUnconvertedAttribute(Field field) {
+        return !SymbolFlags.isFlagOn(field.getFlags(), SymbolFlags.REQUIRED);
+    }
+
+    public static BError getAttributeConversionError(Field field, String attributeName, String value) {
+        return DiagnosticLog.error(DiagnosticErrorCode.ATTRIBUTE_CANNOT_CONVERT_INTO_TYPE, attributeName, value,
+                field.getFieldType());
+    }
+
+    public static boolean isPastClosedArraySize(Type fieldType, String fieldName, XmlAnalyzerMetaData data) {
+        if (fieldType.getTag() != TypeTags.ARRAY_TAG
+                || ((ArrayType) fieldType).getState() != ArrayType.ArrayState.CLOSED) {
+            return false;
+        }
+        Integer index = data.arrayIndexes.peek().get(fieldName);
+        return index != null && index >= ((ArrayType) fieldType).getSize();
+    }
+
+    // xml:Text, a union of xml:Text and nil, or an array of either: types that hold only an element's text.
+    public static boolean isXmlTextType(Type type) {
+        Type referredType = TypeUtils.getReferredType(type);
+        if (referredType.getTag() == TypeTags.ARRAY_TAG) {
+            referredType = TypeUtils.getReferredType(((ArrayType) referredType).getElementType());
+        }
+        if (referredType.getTag() == TypeTags.UNION_TAG) {
+            boolean hasText = false;
+            for (Type memberType : ((UnionType) referredType).getMemberTypes()) {
+                Type member = TypeUtils.getReferredType(memberType);
+                if (member.getTag() == TypeTags.XML_TEXT_TAG) {
+                    hasText = true;
+                } else if (member.getTag() != TypeTags.NULL_TAG) {
+                    return false;
+                }
+            }
+            return hasText;
+        }
+        return referredType.getTag() == TypeTags.XML_TEXT_TAG;
+    }
+
     public static Object getModifiedRecord(BMap<BString, Object> input, BString textFieldName, BTypedesc type) {
         Type describingType = type.getDescribingType();
         Type referredType = TypeUtils.getReferredType(describingType);

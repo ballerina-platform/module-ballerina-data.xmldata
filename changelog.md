@@ -21,14 +21,13 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9431] Fix the `NullPointerException` in `parseAsType` when a fixed-length array field is absent](https://github.com/ballerina-platform/ballerina-library/issues/9431)
 - [[#9977] Fix the `NullPointerException` in `parseAsType` for an array field with a default value](https://github.com/ballerina-platform/ballerina-library/issues/9977)
 - [[#9828] Return an error when a fixed-length array field has fewer elements than its length and its member type has no filler value](https://github.com/ballerina-platform/ballerina-library/issues/9828)
-### Changed
-- [[#9506] Return an error when an attribute value does not convert to its `@xmldata:Attribute` field type, instead of leaving the field out or setting it to a filler value](https://github.com/ballerina-platform/ballerina-library/issues/9506)
-
-### Fixed
 - [[#9827] Fix `parseAsType` accepting an out-of-range `byte` value whose low 32 bits are in range, and support `byte` fields in `parseString`](https://github.com/ballerina-platform/ballerina-library/issues/9827)
 - [[#9510] Support `int:` subtype fields, with range checks, for elements and attributes](https://github.com/ballerina-platform/ballerina-library/issues/9510)
 - [[#9507] Bind the text of an element to an `xml:Text` field instead of the element itself](https://github.com/ballerina-platform/ballerina-library/issues/9507)
 - [[#9508] Fix `parseAsType` storing a renamed `json` or `anydata` field under the element name](https://github.com/ballerina-platform/ballerina-library/issues/9508)
+
+### Changed
+- [[#9506] Return an error naming the attribute when the value of a required `@xmldata:Attribute` field does not convert to its type, instead of setting the field to a filler value. As before, a value that does not convert leaves an optional attribute field out, keeps a default value, and gives `()` for a nilable attribute field](https://github.com/ballerina-platform/ballerina-library/issues/9506)
 
 ## [1.7.1] - 2026-10-16
 ### Changed

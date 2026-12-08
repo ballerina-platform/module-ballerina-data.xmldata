@@ -37,7 +37,6 @@ import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.RecordType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
-import io.ballerina.runtime.api.types.UnionType;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.utils.XmlUtils;
@@ -305,7 +304,8 @@ class XmlParser {
             text = textValue.text;
         }
 
-        if (text.strip().isBlank() && (currentField == null || !isXmlTextType(currentField.getFieldType()))) {
+        if (text.strip().isBlank()
+                && (currentField == null || !DataUtils.isXmlTextType(currentField.getFieldType()))) {
             return;
         }
 
@@ -337,7 +337,7 @@ class XmlParser {
         Type fieldType = TypeUtils.getReferredType(currentField.getFieldType());
 
         if (textValue.isCommentInTheMiddle && !DataUtils.isStringValueAssignable(fieldType.getTag())
-                && !isXmlTextType(fieldType)) {
+                && !DataUtils.isXmlTextType(fieldType)) {
             throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, fieldType, PredefinedTypes.TYPE_STRING);
         }
 
@@ -520,7 +520,7 @@ class XmlParser {
         if (currentField != null) {
             Type fieldType = TypeUtils.getReferredType(currentField.getFieldType());
             BString bFieldName = StringUtils.fromString(currentField.getFieldName());
-            if (isXmlTextType(fieldType)) {
+            if (DataUtils.isXmlTextType(fieldType)) {
                 addEmptyTextIfUnset(fieldType, bFieldName, xmlParserData);
             }
             if (DataUtils.isNonNilablePrimitive(fieldType.getTag())
@@ -568,8 +568,8 @@ class XmlParser {
     private void readElement(XMLStreamReader xmlStreamReader, XmlParserData xmlParserData)
             throws XMLStreamException {
         Field openField = xmlParserData.currentField;
-        if (openField != null && isXmlTextType(openField.getFieldType())) {
-            if (!isPastClosedArraySize(TypeUtils.getReferredType(openField.getFieldType()),
+        if (openField != null && DataUtils.isXmlTextType(openField.getFieldType())) {
+            if (!DataUtils.isPastClosedArraySize(TypeUtils.getReferredType(openField.getFieldType()),
                     openField.getFieldName(), xmlParserData)) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, openField.getFieldName(),
                         openField.getFieldType());
@@ -696,7 +696,7 @@ class XmlParser {
         if (!(value instanceof BArray array)) {
             return;
         }
-        if (isPastClosedArraySize(fieldType, fieldName.getValue(), xmlParserData)) {
+        if (DataUtils.isPastClosedArraySize(fieldType, fieldName.getValue(), xmlParserData)) {
             DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(xmlParserData.allowDataProjection);
             return;
         }
@@ -704,15 +704,6 @@ class XmlParser {
         if (array.getLength() <= index || array.get(index) == null) {
             array.add(index, ValueCreator.createXmlText(""));
         }
-    }
-
-    private static boolean isPastClosedArraySize(Type fieldType, String fieldName, XmlParserData xmlParserData) {
-        if (fieldType.getTag() != TypeTags.ARRAY_TAG
-                || ((ArrayType) fieldType).getState() != ArrayType.ArrayState.CLOSED) {
-            return false;
-        }
-        Integer index = xmlParserData.arrayIndexes.peek().get(fieldName);
-        return index != null && index >= ((ArrayType) fieldType).getSize();
     }
 
     private static void skipElement(XMLStreamReader xmlStreamReader) throws XMLStreamException {
@@ -725,26 +716,6 @@ class XmlParser {
                 depth--;
             }
         }
-    }
-
-    private static boolean isXmlTextType(Type type) {
-        Type referredType = TypeUtils.getReferredType(type);
-        if (referredType.getTag() == TypeTags.ARRAY_TAG) {
-            referredType = TypeUtils.getReferredType(((ArrayType) referredType).getElementType());
-        }
-        if (referredType.getTag() == TypeTags.UNION_TAG) {
-            boolean hasText = false;
-            for (Type memberType : ((UnionType) referredType).getMemberTypes()) {
-                Type member = TypeUtils.getReferredType(memberType);
-                if (member.getTag() == TypeTags.XML_TEXT_TAG) {
-                    hasText = true;
-                } else if (member.getTag() != TypeTags.NULL_TAG) {
-                    return false;
-                }
-            }
-            return hasText;
-        }
-        return referredType.getTag() == TypeTags.XML_TEXT_TAG;
     }
 
     private void validateElementInXsdSequenceOrElement(QualifiedName elemQName,
@@ -1462,15 +1433,22 @@ class XmlParser {
                 field = f.get();
             }
 
+            String value = xmlStreamReader.getAttributeValue(i);
+            Object convertedValue;
             try {
-                xmlParserData.currentNode.put(StringUtils.fromString(field.getFieldName()), convertStringToExpType(
-                        StringUtils.fromString(xmlStreamReader.getAttributeValue(i)), field.getFieldType()));
+                convertedValue = convertStringToExpType(StringUtils.fromString(value), field.getFieldType());
             } catch (Exception e) {
-                if (isDeclaredAttribute && e instanceof BError error) {
-                    throw error;
+                if (!isDeclaredAttribute || !(e instanceof BError)
+                        || DataUtils.keepsFieldForUnconvertedAttribute(field)) {
+                    // For an undeclared attribute, the type is that of an element with the same name.
+                    continue;
                 }
-                // Ignore: Expected type will mismatch when element and attribute having same name.
+                if (!TypeUtils.getReferredType(field.getFieldType()).isNilable()) {
+                    throw DataUtils.getAttributeConversionError(field, attributeQName.getLocalPart(), value);
+                }
+                convertedValue = null;
             }
+            xmlParserData.currentNode.put(StringUtils.fromString(field.getFieldName()), convertedValue);
         }
     }
 
