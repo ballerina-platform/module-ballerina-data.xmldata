@@ -38,6 +38,7 @@ import io.ballerina.runtime.api.types.TupleType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.types.UnionType;
+import io.ballerina.runtime.api.utils.JsonUtils;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.utils.ValueUtils;
@@ -679,7 +680,8 @@ public class DataUtils {
         return referredType.getTag() == TypeTags.XML_TEXT_TAG;
     }
 
-    public static Object getModifiedRecord(BMap<BString, Object> input, BString textFieldName, BTypedesc type) {
+    public static Object getModifiedRecord(BMap<BString, Object> input, BString textFieldName, BTypedesc type,
+                                           boolean isXmlValueMap) {
         Type describingType = type.getDescribingType();
         Type referredType = TypeUtils.getReferredType(describingType);
         String contentFieldName = textFieldName.getValue();
@@ -711,6 +713,15 @@ public class DataUtils {
             BString rootTagName = processedRecord.getKeys()[0];
             jsonArray.append(processedRecord.get(rootTagName));
             jsonArray.append(rootTagName);
+            return jsonArray;
+        }
+        Type impliedType = TypeUtils.getImpliedType(describingType);
+        if (impliedType instanceof RecordType && !isXmlValueMap) {
+            // An anonymous record has no name for the root element, so only its fields are processed. Values
+            // the fields leave as they are, such as tables, are converted as before.
+            BArray jsonArray = ValueCreator.createArrayValue(PredefinedTypes.TYPE_JSON_ARRAY);
+            jsonArray.append(JsonUtils.convertToJson(addFields(input, impliedType, contentFieldName)));
+            jsonArray.append(null);
             return jsonArray;
         }
         return input;
@@ -1000,6 +1011,17 @@ public class DataUtils {
     }
 
     @SuppressWarnings("unchecked")
+    public static boolean hasAttributeField(RecordType recordType) {
+        BMap<BString, Object> annotations = recordType.getAnnotations();
+        for (String fieldName : recordType.getFields().keySet()) {
+            if (isAttributeField(StringUtils.fromString(Constants.FIELD + fieldName.replaceAll(
+                    Constants.RECORD_FIELD_NAME_ESCAPE_CHAR_REGEX, "\\\\$0")), annotations)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isAttributeField(BString annotationKey, BMap<BString, Object> annotations) {
         if (!annotations.containsKey(annotationKey)) {
             return false;
@@ -1040,7 +1062,11 @@ public class DataUtils {
                                       BMap<BString, Object> record, Object value, RecordType childType,
                                       String contentFieldName) {
         BMap<BString, Object> parentRecordAnnotations = ValueCreator.createMapValue(Constants.JSON_MAP_TYPE);
-        BMap<BString, Object> annotation = childType.getAnnotations();
+        // A copy, as the annotations of the field would otherwise stay on the record type for later calls.
+        BMap<BString, Object> annotation = ValueCreator.createMapValue();
+        for (Map.Entry<BString, Object> entry : childType.getAnnotations().entrySet()) {
+            annotation.put(entry.getKey(), entry.getValue());
+        }
         if (!parentAnnotations.isEmpty()) {
             annotation.merge(getFieldNamespaceAndNameAnnotations(key, parentAnnotations), true);
             processSubRecordAnnotation(parentAnnotations, parentRecordAnnotations);

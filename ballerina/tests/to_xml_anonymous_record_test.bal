@@ -1,0 +1,155 @@
+// Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+//    http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied. See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import ballerina/test;
+
+type AnonNamespacedInner record {
+    @Namespace {uri: "http://example3.com/", prefix: "c"}
+    string c;
+    @Namespace {uri: "http://example1.com/", prefix: "a"}
+    string a;
+};
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordKeepsFieldNamespaces() returns error? {
+    record {
+        record {
+            @Namespace {uri: "http://example3.com/", prefix: "c"}
+            string c;
+            @Namespace {uri: "http://example1.com/", prefix: "a"}
+            string a;
+        } name;
+    } anon = {name: {c: "C", a: "A"}};
+    xml expected = xml `<name><c:c xmlns:c="http://example3.com/">C</c:c><a:a xmlns:a="http://example1.com/">A</a:a></name>`;
+    test:assertEquals(check toXml(anon), expected);
+
+    record {| AnonNamespacedInner name; |} withNamedField = {name: {c: "C", a: "A"}};
+    test:assertEquals(check toXml(withNamedField), expected);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordWithSeveralFieldsUsesRoot() returns error? {
+    record {|
+        @Namespace {uri: "http://x/", prefix: "x"}
+        string p;
+        string q;
+    |} anon = {p: "P", q: "Q"};
+    test:assertEquals(check toXml(anon), xml `<root><x:p xmlns:x="http://x/">P</x:p><q>Q</q></root>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordFieldName() returns error? {
+    record {|
+        @Name {value: "pp"}
+        string p;
+    |} anon = {p: "P"};
+    test:assertEquals(check toXml(anon), xml `<pp>P</pp>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordAttributesGoOnTheRoot() returns error? {
+    record {|
+        @Attribute
+        string id;
+        string q;
+    |} withElement = {id: "1", q: "Q"};
+    test:assertEquals(check toXml(withElement), xml `<root id="1"><q>Q</q></root>`);
+
+    record {|
+        @Attribute
+        string id;
+    |} attributeOnly = {id: "1"};
+    test:assertEquals(check toXml(attributeOnly), xml `<root id="1"/>`);
+
+    record {|
+        record {|
+            @Attribute
+            string id;
+            string v;
+        |} item;
+    |} nested = {item: {id: "1", v: "V"}};
+    test:assertEquals(check toXml(nested), xml `<item id="1"><v>V</v></item>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordWithArrayOfNamespacedRecords() returns error? {
+    record {|
+        AnonNamespacedInner[] item;
+    |} anon = {item: [{c: "C1", a: "A1"}, {c: "C2", a: "A2"}]};
+    test:assertEquals(check toXml(anon), xml `<root><item><c:c xmlns:c="http://example3.com/">C1</c:c><a:a xmlns:a="http://example1.com/">A1</a:a></item><item><c:c xmlns:c="http://example3.com/">C2</c:c><a:a xmlns:a="http://example1.com/">A2</a:a></item></root>`);
+}
+
+type AnonNamedAttributeOnly record {|
+    @Attribute
+    string id;
+|};
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAttributeOnlyNamedRecord() returns error? {
+    AnonNamedAttributeOnly value = {id: "1"};
+    test:assertEquals(check toXml(value), xml `<AnonNamedAttributeOnly id="1"/>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordDropsNilFieldsLikeANamedRecord() returns error? {
+    record {| string? n; string q; |} nil = {n: (), q: "Q"};
+    test:assertEquals(check toXml(nil), xml `<q>Q</q>`);
+    record {| record {| string? n; string q; |} inner; |} nestedNil = {inner: {n: (), q: "Q"}};
+    test:assertEquals(check toXml(nestedNil), xml `<inner><q>Q</q></inner>`);
+    record {| @Attribute string? id; string q; |} nilAttribute = {id: (), q: "Q"};
+    test:assertEquals(check toXml(nilAttribute), xml `<q>Q</q>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordOfXmlValues() returns error? {
+    record {| xml a; |} single = {a: xml `<b/>`};
+    test:assertEquals(check toXml(single), xml `<root><a><b/></a></root>`);
+    record {| xml[] a; |} array = {a: [xml `<b/>`, xml `<c/>`]};
+    test:assertEquals(check toXml(array), xml `<root><a><b/></a><a><c/></a></root>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordWithTableAndRestFields() returns error? {
+    record {| table<map<string>> t; |} tableField = {t: table [{a: "1"}, {a: "2"}]};
+    test:assertEquals(check toXml(tableField), xml `<root><t><a>1</a></t><t><a>2</a></t></root>`);
+    record {| string q; anydata...; |} rest = {q: "Q", "r": {s: "S"}};
+    test:assertEquals(check toXml(rest), xml `<root><q>Q</q><r><s>S</s></r></root>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordAttributeWithUserAttributePrefix() returns error? {
+    record {| @Attribute string id; string q; |} value = {id: "1", q: "Q"};
+    test:assertEquals(check toXml(value, {attributePrefix: "@"}), xml `<root id="1"><q>Q</q></root>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAnonymousRecordEdgeValues() returns error? {
+    record {| table<map<string>>[] ts; |} tableArray = {ts: [table [{a: "1"}]]};
+    map<anydata> sameAsMap = {ts: [table [{a: "1"}]]};
+    test:assertEquals(check toXml(tableArray), check toXml(sameAsMap));
+    record {| xml:Element[] a; |} elements = {a: [xml `<b/>`, xml `<c/>`]};
+    test:assertEquals(check toXml(elements), xml `<root><a><b/></a><a><c/></a></root>`);
+    record {| @Attribute string id; xml x; |} attributeAndXml = {id: "1", x: xml `<b/>`};
+    test:assertEquals(check toXml(attributeAndXml), xml `<root id="1"><x>&lt;b/&gt;</x></root>`);
+    record {} open = {"attribute_x": "v"};
+    map<anydata> openAsMap = {"attribute_x": "v"};
+    xml|Error openResult = toXml(open);
+    xml|Error mapResult = toXml(openAsMap);
+    test:assertEquals(openResult is error ? openResult.message() : openResult,
+            mapResult is error ? mapResult.message() : mapResult);
+    record {| @Attribute string max; |} prefixInName = {max: "1"};
+    test:assertEquals(check toXml(prefixInName, {attributePrefix: "a"}), xml `<root max="1"/>`);
+}

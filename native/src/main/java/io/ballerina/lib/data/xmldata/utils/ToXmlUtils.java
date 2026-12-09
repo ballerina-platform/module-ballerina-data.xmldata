@@ -69,7 +69,7 @@ public class ToXmlUtils {
             BString rootTagBstring =
                     StringUtils.fromString(rootTag == null ? Constants.EMPTY_STRING : rootTag.toString());
 
-            if (!isSingleRecordMember(jsonValue)) {
+            if (!isSingleRecordMember(jsonValue) || isAttributeOnlyRecord(jsonValue, referredType)) {
                 addNamespaces(allNamespaces, getNamespacesMap(jsonValue, options, getEmptyStringMap()));
                 return getElementFromRecordMember(
                         rootTag == null ? StringUtils.fromString(Constants.ROOT) : rootTagBstring,
@@ -556,6 +556,17 @@ public class ToXmlUtils {
         return recordType.getName();
     }
 
+    // An attribute with no element to hold it goes on the root element.
+    private static boolean isAttributeOnlyRecord(Object node, Type type) {
+        if (!(node instanceof BMap<?, ?> mapNode) || mapNode.size() != 1
+                || !(TypeUtils.getImpliedType(type) instanceof RecordType recordType)) {
+            return false;
+        }
+        String key = mapNode.getKeys()[0].toString();
+        return key.startsWith(ATTRIBUTE_PREFIX.getValue()) && !recordType.getFields().containsKey(key)
+                && DataUtils.hasAttributeField(recordType);
+    }
+
     public static boolean isSingleRecordMember(Object node) {
         if (node instanceof BArray arrayNode) {
             if (arrayNode.getElementType().getTag() == TypeTags.JSON_TAG) {
@@ -718,16 +729,14 @@ public class ToXmlUtils {
         String attributePrefixStr = attributePrefix.toString();
         String userAttributePrefixStr = userAttributePrefix.toString();
         String keyStr = key.toString();
-        int startIndex = 1;
-
         if (!attributePrefixStr.equals(ATTRIBUTE_PREFIX.toString())) {
-            return (long) startIndex;
+            return 1L;
         }
 
-        int location = userAttributePrefixStr.equals(Constants.EMPTY_STRING) ? keyStr.indexOf("_")
-                : keyStr.indexOf(userAttributePrefixStr);
-        if (location != -1) {
-            startIndex = location + 1;
+        // The internal prefix comes first, then the user's prefix if the key came from a user attribute key.
+        int startIndex = keyStr.startsWith(attributePrefixStr) ? attributePrefixStr.length() : 0;
+        if (!userAttributePrefixStr.isEmpty() && keyStr.startsWith(userAttributePrefixStr, startIndex)) {
+            startIndex += userAttributePrefixStr.length();
         }
         return (long) startIndex;
     }

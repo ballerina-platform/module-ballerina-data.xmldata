@@ -176,11 +176,15 @@ public isolated function toXml(map<anydata> mapValue, Options options = {}) retu
         userAttributePrefix: options.attributePrefix
     };
     typedesc<(map<anydata>)> inputType = typeof mapValue;
-    json|record {} jsonValue = check getModifiedRecord(mapValue, textFieldName, inputType);
+    json|record {} jsonValue = check getModifiedRecord(mapValue, textFieldName, inputType,
+            mapValue is map<xml>|map<xml[]>);
     if jsonValue is map<xml>|map<xml[]> {
         return convertMapXml(jsonValue);
     } else if jsonValue is json[] {
-        jsonOptions.rootTag = jsonValue[1].toString();
+        json rootTag = jsonValue[1];
+        if rootTag is string {
+            jsonOptions.rootTag = rootTag;
+        }
         return fromRecordToXml(jsonValue[0], jsonOptions, inputType);
     }
     return fromRecordToXml(jsonValue.toJson(), jsonOptions, inputType);
@@ -201,8 +205,9 @@ isolated function convertMapXml(map<xml>|map<xml[]> mapValue) returns xml {
     return xml:createElement("root", {}, xNode);
 }
 
-isolated function getModifiedRecord(map<anydata> mapValue, string textFieldName, typedesc<(map<anydata>|json)> inputType)
-    returns json|record {}|Error = @java:Method {'class: "io.ballerina.lib.data.xmldata.utils.DataUtils"} external;
+isolated function getModifiedRecord(map<anydata> mapValue, string textFieldName, typedesc<(map<anydata>|json)> inputType,
+        boolean isXmlValueMap) returns json|record {}|Error
+    = @java:Method {'class: "io.ballerina.lib.data.xmldata.utils.DataUtils"} external;
 
 # Provides configurations for converting JSON to XML.
 public type JsonOptions record {|
