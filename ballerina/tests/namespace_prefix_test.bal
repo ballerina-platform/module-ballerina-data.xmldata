@@ -194,10 +194,10 @@ function testUnionWithFallbackMemberKeepsPrefixMatching() returns error? {
 }
 
 @test:Config {groups: ["namespacePrefix"]}
-function testUnionWithoutSemanticEqualityMatchesPrefix() {
+function testUnionWithoutSemanticEqualityMatchesPrefix() returns error? {
     string input = string `<c:x xmlns:c="u"><c:v>1</c:v></c:x>`;
     PrefixA|PrefixB|Error a = parseString(input, {useSemanticEquality: false});
     test:assertTrue(a is Error);
-    PrefixA|PrefixB|Error b = parseAsType(checkpanic xml:fromString(input), {useSemanticEquality: false});
+    PrefixA|PrefixB|Error b = parseAsType(check xml:fromString(input), {useSemanticEquality: false});
     test:assertTrue(b is Error);
 }
