@@ -669,6 +669,13 @@ class XmlParser {
         }
 
         xmlParserData.visitedFieldHierarchy.peek().put(elemQName, currentField);
+        // A T[N]? field holds an array once an element is read, so the element is read as a member of the array.
+        ArrayType nilableClosedArray = DataUtils.getNilableClosedArrayMember(currentField.getFieldType());
+        if (nilableClosedArray != null) {
+            currentField = TypeCreator.createField(nilableClosedArray, currentField.getFieldName(),
+                    currentField.getFlags());
+            xmlParserData.currentField = currentField;
+        }
         BMap<BString, Object> currentNode = xmlParserData.currentNode;
         String fieldName = currentField.getFieldName();
         BString bFieldName = StringUtils.fromString(fieldName);

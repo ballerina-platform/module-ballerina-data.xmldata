@@ -106,7 +106,7 @@ type S35 record {|
 @test:Config
 function testParseStringUnionTypes3() {
     S31|error a31 = parseString(s3);
-    test:assertEquals(a31, {"B":"100"});
+    test:assertEquals(a31, {"B":[100]});
 
     S31P2|error a31p2 = parseString(s3);
     test:assertEquals(a31p2, {"b":"100"});
