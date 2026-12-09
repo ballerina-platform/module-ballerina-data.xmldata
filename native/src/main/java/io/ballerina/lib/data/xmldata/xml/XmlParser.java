@@ -1575,7 +1575,7 @@ class XmlParser {
     /**
      * Tracks the element depth of the reader. A start tag and its end tag report the same depth.
      *
-     * @since 1.7.2
+     * @since 1.8.0
      */
     static class DepthTrackingStreamReader extends StreamReaderDelegate {
         private int depth = 0;
