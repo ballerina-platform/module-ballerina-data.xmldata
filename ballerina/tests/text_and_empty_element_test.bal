@@ -86,10 +86,6 @@ type SingletonAndXmlFields record {|
     xml x;
 |};
 
-type TextField record {|
-    xml:Text t;
-|};
-
 @test:Config {groups: ["textAndEmpty"]}
 function testEmptyElementForNonNilableField() returns error? {
     foreach string input in ["<r><a></a></r>", "<r><a/></r>"] {
@@ -622,4 +618,15 @@ function testXmlFieldWithNestedAnyFieldUsesTree() returns error? {
     test:assertEquals(a, {note: (), inner: {other: {other: 1}}});
     XmlFieldWithNestedAny b = check parseAsType(xml `<r><inner><y>1</y></inner></r>`);
     test:assertEquals(b, a);
+}
+
+type NestedNilableXmlArrayField record {|
+    (xml[]?)[] x;
+|};
+
+@test:Config {groups: ["textAndEmpty"]}
+function testArrayOfNilableXmlArraysUsesTree() returns error? {
+    NestedNilableXmlArrayField a = check parseString("<r><x><a/></x></r>");
+    NestedNilableXmlArrayField b = check parseAsType(xml `<r><x><a/></x></r>`);
+    test:assertEquals(a, b);
 }

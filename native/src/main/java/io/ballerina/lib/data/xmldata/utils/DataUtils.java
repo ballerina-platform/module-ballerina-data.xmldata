@@ -1649,10 +1649,11 @@ public class DataUtils {
 
     // A field of such a type takes the whole element as its value.
     public static boolean isXmlElementValueType(Type type) {
-        return isXmlElementValueType(type, Collections.newSetFromMap(new IdentityHashMap<>()));
+        return isXmlElementValueType(type, true, Collections.newSetFromMap(new IdentityHashMap<>()));
     }
 
-    private static boolean isXmlElementValueType(Type type, Set<Type> visitedTypes) {
+    // An array member is allowed only at the top, since an element is added directly to the array of the field.
+    private static boolean isXmlElementValueType(Type type, boolean allowArray, Set<Type> visitedTypes) {
         type = TypeUtils.getReferredType(type);
         if (isXmlTreeType(type)) {
             return true;
@@ -1662,17 +1663,15 @@ public class DataUtils {
             return false;
         }
         boolean result = switch (type.getTag()) {
-            case TypeTags.ARRAY_TAG -> {
-                Type elementType = TypeUtils.getReferredType(((ArrayType) type).getElementType());
-                yield elementType.getTag() != TypeTags.ARRAY_TAG && isXmlElementValueType(elementType, visitedTypes);
-            }
+            case TypeTags.ARRAY_TAG -> allowArray
+                    && isXmlElementValueType(((ArrayType) type).getElementType(), false, visitedTypes);
             case TypeTags.UNION_TAG -> {
                 boolean hasXmlMember = false;
                 for (Type memberType : ((UnionType) type).getMemberTypes()) {
                     if (TypeUtils.getReferredType(memberType).getTag() == TypeTags.NULL_TAG) {
                         continue;
                     }
-                    if (!isXmlElementValueType(memberType, visitedTypes)) {
+                    if (!isXmlElementValueType(memberType, allowArray, visitedTypes)) {
                         yield false;
                     }
                     hasXmlMember = true;

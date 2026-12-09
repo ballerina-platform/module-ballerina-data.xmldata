@@ -1077,6 +1077,9 @@ class XmlParser {
                     xmlParserData.arrayIndexes.peek().put(fieldName, 0);
                     currentNode.put(StringUtils.fromString(fieldName),
                             ValueCreator.createArrayValue((ArrayType) fieldType));
+                } else {
+                    HashMap<String, Integer> indexes = xmlParserData.arrayIndexes.peek();
+                    indexes.put(fieldName, indexes.get(fieldName) + 1);
                 }
                 updateNextArrayMember(xmlStreamReader, xmlParserData, fieldName, fieldType,
                         ((ArrayType) fieldType).getElementType());
