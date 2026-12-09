@@ -550,7 +550,7 @@ class XmlTraversal {
                 case TypeTags.UNION_TAG -> ((UnionType) type).getMemberTypes().stream()
                         .map(TypeUtils::getReferredType)
                         .anyMatch(member -> member.getTag() != TypeTags.ERROR_TAG && canHoldChildElements(member));
-                default -> TypeTags.isXMLTypeTag(type.getTag());
+                default -> TypeTags.isXMLTypeTag(type.getTag()) && type.getTag() != TypeTags.XML_TEXT_TAG;
             };
         }
 
