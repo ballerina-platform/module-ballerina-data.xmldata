@@ -95,6 +95,9 @@ public class FromString {
                     return stringToInt(value);
                 case TypeTags.BYTE_TAG:
                     return stringToByte(value);
+                case TypeTags.SIGNED8_INT_TAG, TypeTags.SIGNED16_INT_TAG, TypeTags.SIGNED32_INT_TAG,
+                     TypeTags.UNSIGNED8_INT_TAG, TypeTags.UNSIGNED16_INT_TAG, TypeTags.UNSIGNED32_INT_TAG:
+                    return stringToIntSubtype(value, tag);
                 case TypeTags.FLOAT_TAG:
                     return stringToFloat(value);
                 case TypeTags.DECIMAL_TAG:
@@ -158,10 +161,25 @@ public class FromString {
     }
 
     private static int stringToByte(String value) throws NumberFormatException {
-        Long number = Long.parseLong(value);
-        int intValue = number.intValue();
-        if (isByteLiteral(intValue)) {
-            return intValue;
+        long number = Long.parseLong(value);
+        if (isByteLiteral(number)) {
+            return (int) number;
+        }
+        throw new NumberFormatException();
+    }
+
+    private static Long stringToIntSubtype(String value, int tag) throws NumberFormatException {
+        long number = Long.parseLong(value);
+        boolean inRange = switch (tag) {
+            case TypeTags.SIGNED8_INT_TAG -> number >= Byte.MIN_VALUE && number <= Byte.MAX_VALUE;
+            case TypeTags.SIGNED16_INT_TAG -> number >= Short.MIN_VALUE && number <= Short.MAX_VALUE;
+            case TypeTags.SIGNED32_INT_TAG -> number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE;
+            case TypeTags.UNSIGNED8_INT_TAG -> number >= 0 && number <= 0xFFL;
+            case TypeTags.UNSIGNED16_INT_TAG -> number >= 0 && number <= 0xFFFFL;
+            default -> number >= 0 && number <= 0xFFFFFFFFL;
+        };
+        if (inRange) {
+            return number;
         }
         throw new NumberFormatException();
     }

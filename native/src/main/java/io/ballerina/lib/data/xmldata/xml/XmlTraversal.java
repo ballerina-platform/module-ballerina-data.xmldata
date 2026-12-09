@@ -204,6 +204,11 @@ class XmlTraversal {
             fieldType = TypeUtils.getReferredType(fieldType);
             BString fieldName = StringUtils.fromString(currentField.getFieldName());
             Object value = mapValue.get(fieldName);
+            if (value instanceof BArray array && !fieldName.getValue().equals(textFieldName)
+                    && DataUtils.isPastClosedArraySize(array.getType(), fieldName.getValue(), analyzerData)) {
+                DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(analyzerData.allowDataProjection);
+                return;
+            }
             if (fieldType.getTag() == TypeTags.UNION_TAG) {
                 XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
                 for (Type memberType: ((UnionType) fieldType).getMemberTypes()) {
@@ -211,8 +216,7 @@ class XmlTraversal {
                         if (!(value instanceof BArray) && memberType.getTag() == TypeTags.ARRAY_TAG) {
                             continue;
                         }
-                        convertedValue = isText ? DataUtils.convertStringToExpType(StringUtils.fromString(xml.
-                                toString()), memberType) : xml.copy(new HashMap<>());
+                        convertedValue = convertXmlValue(xml, isText, memberType);
                         fieldType = memberType;
                         break;
                     } catch (Exception ex) {
@@ -224,8 +228,7 @@ class XmlTraversal {
                     throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, fieldType);
                 }
             } else {
-                convertedValue = isText ? DataUtils.convertStringToExpType(StringUtils.fromString(xml.toString()),
-                        fieldType) : xml.copy(new HashMap<>());
+                convertedValue = convertXmlValue(xml, isText, fieldType);
             }
 
             if (value instanceof BArray) {
@@ -240,16 +243,10 @@ class XmlTraversal {
                 }
 
                 ArrayType arrayType = (ArrayType) fieldType;
-                Type elementType = TypeUtils.getReferredType(arrayType.getElementType());
                 int currentIndex = analyzerData.arrayIndexes.peek().get(fieldName.getValue());
                 if (arrayType.getState() == ArrayType.ArrayState.CLOSED && arrayType.getSize() <= currentIndex) {
                     DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(analyzerData.allowDataProjection);
                     return;
-                }
-                if (elementType.getTag() == TypeTags.XML_TEXT_TAG &&
-                        xml.getType().getTag() == TypeTags.XML_ELEMENT_TAG) {
-                    throw DiagnosticLog.error(DiagnosticErrorCode.CANNOT_CONVERT_TO_EXPECTED_TYPE,
-                            PredefinedTypes.TYPE_XML_TEXT_SEQUENCE.getName(), xml, fieldType);
                 }
                 ((BArray) value).add(currentIndex, convertedValue);
             } else {
@@ -259,6 +256,43 @@ class XmlTraversal {
                 }
                 mapValue.put(fieldName, convertedValue);
             }
+        }
+
+        private Object convertXmlValue(BXml xml, boolean isText, Type type) {
+            if (isText) {
+                return DataUtils.convertStringToExpType(StringUtils.fromString(xml.toString()), type);
+            }
+            if (DataUtils.isXmlTextType(type) && xml.getNodeType() == XmlNodeType.ELEMENT) {
+                return getElementText((BXmlItem) xml, type);
+            }
+            if (!canHoldXml(type)) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.CANNOT_CONVERT_TO_EXPECTED_TYPE,
+                        PredefinedTypes.TYPE_XML.getName(), xml, type);
+            }
+            return xml.copy(new HashMap<>());
+        }
+
+        private boolean canHoldXml(Type type) {
+            Type referredType = TypeUtils.getReferredType(type);
+            if (referredType.getTag() == TypeTags.ARRAY_TAG) {
+                referredType = TypeUtils.getReferredType(((ArrayType) referredType).getElementType());
+            }
+            return TypeTags.isXMLTypeTag(referredType.getTag()) || referredType.getTag() == TypeTags.ANYDATA_TAG;
+        }
+
+        // An xml:Text value can hold the text of an element, but not its child elements.
+        private BXml getElementText(BXmlItem element, Type fieldType) {
+            StringBuilder text = new StringBuilder();
+            for (BXml child : element.getChildrenSeq().getChildrenList()) {
+                if (child.getNodeType() == XmlNodeType.ELEMENT) {
+                    throw DiagnosticLog.error(DiagnosticErrorCode.CANNOT_CONVERT_TO_EXPECTED_TYPE,
+                            PredefinedTypes.TYPE_XML_TEXT_SEQUENCE.getName(), element, fieldType);
+                }
+                if (child.getNodeType() == XmlNodeType.TEXT) {
+                    text.append(child.getTextValue());
+                }
+            }
+            return ValueCreator.createXmlText(text.toString());
         }
 
         @SuppressWarnings("unchecked")
@@ -394,7 +428,7 @@ class XmlTraversal {
                 case TypeTags.JSON_TAG, TypeTags.ANYDATA_TAG -> {
                     updateNextMap(currentFieldType, analyzerData);
                     analyzerData.arrayIndexes.push(new HashMap<>());
-                    convertToRestType(xmlItem, currentFieldType, analyzerData);
+                    convertToRestType(xmlItem, fieldName, currentFieldType, analyzerData);
                     validateCurrentElementInfo(analyzerData);
                     DataUtils.popExpectedTypeStacks(analyzerData);
                 }
@@ -445,7 +479,7 @@ class XmlTraversal {
             String fieldName = field.getFieldName();
             int referredElementTypeTag = TypeUtils.getReferredType(elementType).getTag();
             if (referredElementTypeTag == TypeTags.JSON_TAG || referredElementTypeTag == TypeTags.ANYDATA_TAG) {
-                convertToRestType(xmlItem, arrayType, analyzerData);
+                convertToRestType(xmlItem, fieldName, arrayType, analyzerData);
                 return;
             }
 
@@ -649,7 +683,11 @@ class XmlTraversal {
 
         @SuppressWarnings("unchecked")
         private void convertToRestType(BXmlItem xmlItem, Type restType, XmlAnalyzerData analyzerData) {
-            String elemName = xmlItem.getQName().getLocalPart();
+            convertToRestType(xmlItem, xmlItem.getQName().getLocalPart(), restType, analyzerData);
+        }
+
+        private void convertToRestType(BXmlItem xmlItem, String elemName, Type restType,
+                                       XmlAnalyzerData analyzerData) {
             boolean isSimpleRestType = DataUtils.isSimpleValueType(restType);
             if (isSimpleRestType && hasChildElements(xmlItem)) {
                 if (analyzerData.allowDataProjection) {
@@ -1052,6 +1090,7 @@ class XmlTraversal {
                 QualifiedName attribute = getAttributePreservingNamespace(nsPrefixMap, key.getValue(),
                         analyzerData.attributePrefix, analyzerData.useSemanticEquality);
                 Field field = analyzerData.attributeHierarchy.peek().remove(attribute);
+                boolean isDeclaredAttribute = field != null;
                 if (field == null) {
                     if (innerElements.contains(attribute.getLocalPart())) {
                         // Element and Attribute have same name. Priority given to element.
@@ -1084,12 +1123,23 @@ class XmlTraversal {
                             field.getFieldName(), fieldType);
                 }
 
+                BString value = attributeMap.get(key);
+                Object convertedValue;
                 try {
-                    currentNode.put(StringUtils.fromString(field.getFieldName()),
-                            DataUtils.convertStringToExpType(attributeMap.get(key), fieldType));
+                    convertedValue = DataUtils.convertStringToExpType(value, fieldType);
                 } catch (Exception e) {
-                    // Ignore: Expected type will mismatch when element and attribute having same name.
+                    if (!isDeclaredAttribute || !(e instanceof BError)
+                            || DataUtils.keepsFieldForUnconvertedAttribute(field)) {
+                        // For an undeclared attribute, the type is that of an element with the same name.
+                        continue;
+                    }
+                    if (!TypeUtils.getReferredType(fieldType).isNilable()) {
+                        throw DataUtils.getAttributeConversionError(field,
+                                key.getValue().substring(key.getValue().lastIndexOf('}') + 1), value.getValue());
+                    }
+                    convertedValue = null;
                 }
+                currentNode.put(StringUtils.fromString(field.getFieldName()), convertedValue);
             }
         }
 

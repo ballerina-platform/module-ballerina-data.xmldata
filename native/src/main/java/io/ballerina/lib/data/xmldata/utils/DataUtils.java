@@ -429,7 +429,8 @@ public class DataUtils {
                 // ignore
             }
         }
-        throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, expType);
+        throw DiagnosticLog.error(DiagnosticErrorCode.CANNOT_CONVERT_TO_EXPECTED_TYPE,
+                PredefinedTypes.TYPE_STRING.getName(), value, expType);
     }
 
     public static void validateRequiredFields(XmlAnalyzerData analyzerData, BMap<BString, Object> currentMapValue) {
@@ -525,7 +526,7 @@ public class DataUtils {
     }
 
     public static boolean isNonNilablePrimitive(int typeTag) {
-        return typeTag == TypeTags.STRING_TAG || typeTag == TypeTags.INT_TAG || typeTag == TypeTags.FLOAT_TAG
+        return typeTag == TypeTags.STRING_TAG || TypeTags.isIntegerTypeTag(typeTag) || typeTag == TypeTags.FLOAT_TAG
                 || typeTag == TypeTags.DECIMAL_TAG || typeTag == TypeTags.BOOLEAN_TAG || typeTag == TypeTags.BYTE_TAG;
     }
 
@@ -576,6 +577,9 @@ public class DataUtils {
     }
 
     public static boolean isSupportedType(Type type) {
+        if (TypeTags.isIntegerTypeTag(type.getTag())) {
+            return true;
+        }
         switch (type.getTag()) {
             case TypeTags.NULL_TAG, TypeTags.INT_TAG, TypeTags.BYTE_TAG, TypeTags.FLOAT_TAG, TypeTags.DECIMAL_TAG,
                  TypeTags.BOOLEAN_TAG, TypeTags.STRING_TAG, TypeTags.RECORD_TYPE_TAG, TypeTags.MAP_TAG,
@@ -643,6 +647,47 @@ public class DataUtils {
         ArrayType arrayType = (ArrayType) type;
         Type elementType = TypeUtils.getReferredType(arrayType.getElementType());
         return TypeTags.isXMLTypeTag(elementType.getTag());
+    }
+
+    // As before attribute values were checked, a value that does not convert leaves an optional field out and
+    // keeps a default value.
+    public static boolean keepsFieldForUnconvertedAttribute(Field field) {
+        return !SymbolFlags.isFlagOn(field.getFlags(), SymbolFlags.REQUIRED);
+    }
+
+    public static BError getAttributeConversionError(Field field, String attributeName, String value) {
+        return DiagnosticLog.error(DiagnosticErrorCode.ATTRIBUTE_CANNOT_CONVERT_INTO_TYPE, attributeName, value,
+                field.getFieldType());
+    }
+
+    public static boolean isPastClosedArraySize(Type fieldType, String fieldName, XmlAnalyzerMetaData data) {
+        if (fieldType.getTag() != TypeTags.ARRAY_TAG
+                || ((ArrayType) fieldType).getState() != ArrayType.ArrayState.CLOSED) {
+            return false;
+        }
+        Integer index = data.arrayIndexes.peek().get(fieldName);
+        return index != null && index >= ((ArrayType) fieldType).getSize();
+    }
+
+    // xml:Text, a union of xml:Text and nil, or an array of either: types that hold only an element's text.
+    public static boolean isXmlTextType(Type type) {
+        Type referredType = TypeUtils.getReferredType(type);
+        if (referredType.getTag() == TypeTags.ARRAY_TAG) {
+            referredType = TypeUtils.getReferredType(((ArrayType) referredType).getElementType());
+        }
+        if (referredType.getTag() == TypeTags.UNION_TAG) {
+            boolean hasText = false;
+            for (Type memberType : ((UnionType) referredType).getMemberTypes()) {
+                Type member = TypeUtils.getReferredType(memberType);
+                if (member.getTag() == TypeTags.XML_TEXT_TAG) {
+                    hasText = true;
+                } else if (member.getTag() != TypeTags.NULL_TAG) {
+                    return false;
+                }
+            }
+            return hasText;
+        }
+        return referredType.getTag() == TypeTags.XML_TEXT_TAG;
     }
 
     public static Object getModifiedRecord(BMap<BString, Object> input, BString textFieldName, BTypedesc type) {
