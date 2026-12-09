@@ -151,7 +151,14 @@ function testErrorUnion() {
     test:assertTrue(e42 is error);
     test:assertEquals((<error>e42).message(), "field 'C' cannot be converted into the type 'ballerina/data.xmldata:1:E4P22'");
 
+    // The C fields use the prefix ns2 for the ns1 URI, which matches ns1:C when only URIs are compared.
     E5|error e5 = parseAsType(xe5);
-    test:assertTrue(e5 is error);
-    test:assertEquals((<error>e5).message(), "field 'B' cannot be converted into the type '(data.xmldata:F111|data.xmldata:F112)[]'");
+    test:assertEquals(e5, {a1: "outer", B: [
+        {b1: "middle", C: [{c1: "inner", "#content": "Deep Value1"}, {c1: "inner", "#content": "Deep Value2"}]},
+        {b1: "middle", C: [{c1: "inner", "#content": "Deep Value3"}, {c1: "inner", "#content": "Deep Value2"}]}
+    ]});
+
+    E5|error e52 = parseAsType(xe5, {useSemanticEquality: false});
+    test:assertTrue(e52 is error);
+    test:assertEquals((<error>e52).message(), "field 'B' cannot be converted into the type '(data.xmldata:F111|data.xmldata:F112)[]'");
 }

@@ -96,6 +96,35 @@ class XmlTraversal {
         public Object traverseXml(BXml xml, BMap<BString, Object> options, Type type) {
             XmlAnalyzerData analyzerData = new XmlAnalyzerData();
             DataUtils.updateOptions(options, analyzerData);
+            // Matching by URI alone could select a different union member, so the target is first converted with
+            // prefixes matched, as before, and by URI alone only if a prefix did not match.
+            try {
+                return traverseAndValidate(xml, analyzerData, type);
+            } catch (BError e) {
+                if (!analyzerData.useSemanticEquality || !analyzerData.namespacePrefixMismatched) {
+                    throw e;
+                }
+                XmlAnalyzerData uriOnlyAnalyzerData = new XmlAnalyzerData();
+                DataUtils.updateOptions(options, uriOnlyAnalyzerData);
+                uriOnlyAnalyzerData.matchNamespaceByUriOnly = true;
+                try {
+                    return traverseAndValidate(xml, uriOnlyAnalyzerData, type);
+                } catch (BError uriOnlyError) {
+                    throw e;
+                }
+            }
+        }
+
+        private static boolean matchesByUriOnly(Runnable uriOnlyValidation) {
+            try {
+                uriOnlyValidation.run();
+                return true;
+            } catch (BError e) {
+                return false;
+            }
+        }
+
+        private Object traverseAndValidate(BXml xml, XmlAnalyzerData analyzerData, Type type) {
             traverseXml(xml, analyzerData, type);
             validateElementInfoStack(analyzerData);
             validateModelGroupInfoStack(analyzerData);
@@ -640,8 +669,17 @@ class XmlTraversal {
             BMap<BString, Object> nextValue =
                     updateNextMappingValue(recordType, fieldName, fieldType, currentMapValue, analyzerData);
             QName qName = xmlItem.getQName();
-            DataUtils.validateTypeNamespaceForNextRecord(qName.getPrefix(), qName.getNamespaceURI(),
-                    recordType, analyzerData.rootRecord, fieldName);
+            try {
+                DataUtils.validateTypeNamespaceForNextRecord(qName.getPrefix(), qName.getNamespaceURI(),
+                        recordType, analyzerData.rootRecord, fieldName, analyzerData.matchNamespaceByUriOnly);
+            } catch (BError e) {
+                if (!analyzerData.matchNamespaceByUriOnly) {
+                    analyzerData.namespacePrefixMismatched |= matchesByUriOnly(() ->
+                            DataUtils.validateTypeNamespaceForNextRecord(qName.getPrefix(), qName.getNamespaceURI(),
+                                    recordType, analyzerData.rootRecord, fieldName, true));
+                }
+                throw e;
+            }
             handleAttributes(xmlItem, nextValue, analyzerData);
             return nextValue;
         }
@@ -1067,7 +1105,16 @@ class XmlTraversal {
             QualifiedName elementQName = DataUtils.getElementName(xmlItem.getQName(), useSemanticEquality);
             DataUtils.validateAndGetXmlNameFromRecordAnnotation(recordType, recordType.getName(), elementQName,
                             useSemanticEquality);
-            DataUtils.validateTypeNamespace(elementQName.getPrefix(), elementQName.getNamespaceURI(), recordType);
+            try {
+                DataUtils.validateTypeNamespace(elementQName.getPrefix(), elementQName.getNamespaceURI(), recordType,
+                        analyzerData.matchNamespaceByUriOnly);
+            } catch (BError e) {
+                if (!analyzerData.matchNamespaceByUriOnly) {
+                    analyzerData.namespacePrefixMismatched |= matchesByUriOnly(() -> DataUtils.validateTypeNamespace(
+                            elementQName.getPrefix(), elementQName.getNamespaceURI(), recordType, true));
+                }
+                throw e;
+            }
 
             // Keep track of fields and attributes
             DataUtils.updateExpectedTypeStacks(recordType, analyzerData);
