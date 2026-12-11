@@ -19,6 +19,7 @@
 package io.ballerina.lib.data.xmldata.xml;
 
 import io.ballerina.lib.data.xmldata.io.BallerinaByteBlockInputStream;
+import io.ballerina.lib.data.xmldata.io.XmlCharsetReader;
 import io.ballerina.lib.data.xmldata.utils.DiagnosticErrorCode;
 import io.ballerina.lib.data.xmldata.utils.DiagnosticLog;
 import io.ballerina.runtime.api.Environment;
@@ -31,12 +32,7 @@ import io.ballerina.runtime.api.values.BTypedesc;
 import io.ballerina.runtime.api.values.BXml;
 
 import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.io.StringReader;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 
 import static io.ballerina.lib.data.xmldata.utils.DataReader.resolveCloseMethod;
 import static io.ballerina.lib.data.xmldata.utils.DataReader.resolveNextMethod;
@@ -66,7 +62,7 @@ public class Native {
 
     public static Object parseBytes(BArray xml, BMap<BString, Object> options, BTypedesc typed) {
         try {
-            return XmlParser.parse(utf8Reader(new ByteArrayInputStream(xml.getBytes())), options, typed);
+            return XmlParser.parse(XmlCharsetReader.of(new ByteArrayInputStream(xml.getBytes())), options, typed);
         } catch (Exception e) {
             return DiagnosticLog.error(DiagnosticErrorCode.XML_PARSE_ERROR, e.getMessage());
         }
@@ -77,21 +73,18 @@ public class Native {
             final BObject iteratorObj = xml.getIteratorObj();
             BallerinaByteBlockInputStream byteBlockSteam = new BallerinaByteBlockInputStream(env,
                     iteratorObj, resolveNextMethod(iteratorObj), resolveCloseMethod(iteratorObj));
-            Object result = XmlParser.parse(utf8Reader(byteBlockSteam), options, typed);
-            if (byteBlockSteam.getError() != null) {
-                return byteBlockSteam.getError();
+            try {
+                Object result = XmlParser.parse(XmlCharsetReader.of(byteBlockSteam), options, typed);
+                return byteBlockSteam.getError() != null ? byteBlockSteam.getError() : result;
+            } catch (Exception e) {
+                if (byteBlockSteam.getError() != null) {
+                    return byteBlockSteam.getError();
+                }
+                throw e;
             }
-            return result;
         } catch (Exception e) {
             return DiagnosticLog.error(DiagnosticErrorCode.XML_PARSE_ERROR, e.getMessage());
         }
-    }
-
-    // Malformed bytes are reported instead of being replaced with U+FFFD.
-    private static Reader utf8Reader(InputStream inputStream) {
-        return new InputStreamReader(inputStream, StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT));
     }
 
     public static Object validate(BXml xml, Object xsd) {
