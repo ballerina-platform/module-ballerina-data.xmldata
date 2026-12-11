@@ -535,21 +535,24 @@ public class DataUtils {
         return isStringValueAssignable(type.getTag());
     }
 
-    // A field of such a type gets its value only from the element's text, so an empty element leaves it unset.
-    // Blank pieces at the ends of a run, such as indentation around a CDATA section, are dropped; blank pieces
-    // between text, such as a CDATA section holding a space, are kept.
+    // Indentation at the ends of a run, such as line breaks around a CDATA section, is dropped; other text is kept.
     public static String joinTextPieces(List<String> pieces) {
         int first = 0;
         int last = pieces.size() - 1;
-        while (first <= last && pieces.get(first).isBlank()) {
+        while (first <= last && isIndentation(pieces.get(first))) {
             first++;
         }
-        while (last >= first && pieces.get(last).isBlank()) {
+        while (last >= first && isIndentation(pieces.get(last))) {
             last--;
         }
         return String.join("", pieces.subList(first, last + 1));
     }
 
+    private static boolean isIndentation(String text) {
+        return text.isBlank() && (text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0);
+    }
+
+    // A field of such a type gets its value only from the element's text, so an empty element leaves it unset.
     public static boolean isNonNilableScalar(Type type) {
         return switch (type.getTag()) {
             case TypeTags.FINITE_TYPE_TAG -> !((FiniteType) type).getValueSpace().contains(null);
