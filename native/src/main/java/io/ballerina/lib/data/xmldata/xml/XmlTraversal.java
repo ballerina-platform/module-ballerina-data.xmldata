@@ -527,14 +527,18 @@ class XmlTraversal {
             int count = state.elements.size() + 1;
             UnionMemberConversion conversion =
                     new UnionMemberConversion(currentField, fieldName, mapValue, checkChildElements);
+            // A member chosen as a last resort for text reads every element without its child elements.
+            UnionMemberConversion textConversion = new UnionMemberConversion(currentField, fieldName, mapValue, false);
             state.members = members;
-            state.conversion = conversion;
+            state.conversion = state.chosenForText ? textConversion : conversion;
 
             if (state.memberIndex >= 0) {
                 Type chosen = members.get(state.memberIndex);
                 // A projected member is a closed array that is already full, so a further element is dropped.
-                if (state.projected || (holdsWithoutProjection(chosen, count)
-                        && tryConvertWithMember(List.of(xmlItem), chosen, conversion, analyzerData, false))) {
+                if (state.projected || holdsWithoutProjection(chosen, count) && (state.chosenForText
+                        ? (!hasChildElements(xmlItem) || hasText(xmlItem)) && tryConvertWithMember(
+                                List.of(xmlItem), chosen, textConversion, analyzerData, false, 0)
+                        : tryConvertWithMember(List.of(xmlItem), chosen, conversion, analyzerData, false))) {
                     state.elements.add(xmlItem);
                     return;
                 }
@@ -547,6 +551,8 @@ class XmlTraversal {
                 if (holdsWithoutProjection(members.get(i), count)
                         && tryConvertWithMember(elements, members.get(i), conversion, analyzerData, true)) {
                     state.memberIndex = i;
+                    state.chosenForText = false;
+                    state.conversion = conversion;
                     state.elements.add(xmlItem);
                     return;
                 }
@@ -559,6 +565,25 @@ class XmlTraversal {
                             && tryConvertWithMember(elements, memberType, conversion, analyzerData, true)) {
                         state.memberIndex = i;
                         state.projected = true;
+                        state.chosenForText = false;
+                        state.conversion = conversion;
+                        state.elements.add(xmlItem);
+                        return;
+                    }
+                }
+            }
+
+            // A member that drops child elements is a last resort, only for elements with text of their own and only
+            // when projection allows the child elements to be dropped.
+            if (analyzerData.allowDataProjection && checkChildElements
+                    && elements.stream().allMatch(element -> !hasChildElements(element) || hasText(element))) {
+                for (int i = 0; i < members.size(); i++) {
+                    Type memberType = members.get(i);
+                    if (!canHoldChildElements(memberType) && holdsWithoutProjection(memberType, count)
+                            && tryConvertWithMember(elements, memberType, textConversion, analyzerData, true, 0)) {
+                        state.memberIndex = i;
+                        state.chosenForText = true;
+                        state.conversion = textConversion;
                         state.elements.add(xmlItem);
                         return;
                     }
@@ -759,6 +784,15 @@ class XmlTraversal {
                 }
             }
             return ValueCreator.createXmlItem(element.getQName(), ValueCreator.createXmlSequence(textChildren));
+        }
+
+        private static boolean hasText(BXmlItem element) {
+            for (BXml child : element.getChildrenSeq().getChildrenList()) {
+                if (child.getNodeType() == XmlNodeType.TEXT && !child.getTextValue().isBlank()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static boolean hasChildElements(BXmlItem element) {

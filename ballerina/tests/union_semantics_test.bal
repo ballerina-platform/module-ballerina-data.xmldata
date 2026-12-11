@@ -298,3 +298,37 @@ function testNilableClosedArrayInBothParsers() returns error? {
     NilableClosed|error b = parseAsType(xml `<r><a>1</a><a>2</a><a>3</a></r>`, {allowDataProjection: false});
     test:assertTrue(b is Error);
 }
+
+type TextFallbackInner record {|
+    string c;
+|};
+
+type TextFallbackSibling record {|
+    TextFallbackInner|string a;
+    string b?;
+|};
+
+type TextFallbackArray record {|
+    TextFallbackInner[]|string[] a;
+|};
+
+// The string member is a last resort for an element with text, and the dropped child elements stay out of the
+// enclosing record.
+@test:Config {groups: ["unionSemantics"]}
+function testTextMemberFallbackDropsChildElements() returns error? {
+    TextFallbackSibling a = check parseAsType(xml `<r><a>hello<b>x</b></a></r>`);
+    test:assertEquals(a, {a: "hello"});
+    TextFallbackSibling b = check parseAsType(xml `<r><a>hello<b>x</b></a><b>y</b></r>`);
+    test:assertEquals(b, {a: "hello", b: "y"});
+    TextFallbackArray c = check parseAsType(xml `<r><a>t1<x/></a><a>t2<y/></a></r>`);
+    test:assertEquals(c, {a: ["t1", "t2"]});
+    // No member holds both: the first element has no c, and the second has no text.
+    TextFallbackArray|error d = parseAsType(xml `<r><a>t1<x/></a><a><c>v</c></a></r>`);
+    test:assertTrue(d is Error);
+}
+
+@test:Config {groups: ["unionSemantics"]}
+function testTextMemberFallbackNeedsProjection() {
+    TextFallbackSibling|error a = parseAsType(xml `<r><a>hello<b>x</b></a></r>`, {allowDataProjection: false});
+    test:assertTrue(a is Error);
+}

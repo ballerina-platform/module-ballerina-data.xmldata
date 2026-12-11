@@ -1981,6 +1981,7 @@ public class DataUtils {
         public Object conversion;
         public int memberIndex = -1;
         public boolean projected = false;
+        public boolean chosenForText = false;
     }
 
     /**
