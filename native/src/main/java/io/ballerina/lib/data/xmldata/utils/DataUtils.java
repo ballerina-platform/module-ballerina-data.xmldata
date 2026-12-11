@@ -65,6 +65,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.Stack;
+import java.util.function.BiConsumer;
 import java.util.function.UnaryOperator;
 
 import javax.xml.namespace.QName;
@@ -1898,18 +1899,27 @@ public class DataUtils {
         public boolean namespacePrefixMismatched;
         // Union fields of each record value being built, shared by every snapshot of a traversal.
         public final Map<BMap<BString, Object>, Map<String, UnionFieldState>> unionFields;
+        // Settles the union fields of a record value once all of its elements are read, such as when a model
+        // group closes.
+        public final BiConsumer<BMap<BString, Object>, XmlAnalyzerData> unionFieldsCompleter;
 
         public XmlAnalyzerData() {
-            this(new IdentityHashMap<>());
+            this((recordValue, data) -> { });
         }
 
-        private XmlAnalyzerData(Map<BMap<BString, Object>, Map<String, UnionFieldState>> unionFields) {
+        public XmlAnalyzerData(BiConsumer<BMap<BString, Object>, XmlAnalyzerData> unionFieldsCompleter) {
+            this(new IdentityHashMap<>(), unionFieldsCompleter);
+        }
+
+        private XmlAnalyzerData(Map<BMap<BString, Object>, Map<String, UnionFieldState>> unionFields,
+                                BiConsumer<BMap<BString, Object>, XmlAnalyzerData> unionFieldsCompleter) {
             this.unionFields = unionFields;
+            this.unionFieldsCompleter = unionFieldsCompleter;
         }
 
         @SuppressWarnings("unchecked")
         public static XmlAnalyzerData copy(XmlAnalyzerData analyzerData) {
-            XmlAnalyzerData data = new XmlAnalyzerData(analyzerData.unionFields);
+            XmlAnalyzerData data = new XmlAnalyzerData(analyzerData.unionFields, analyzerData.unionFieldsCompleter);
             data.currentNode = analyzerData.currentNode;
             data.nodesStack = (Stack<Object>) analyzerData.nodesStack.clone();
             data.fieldHierarchy = cloneWithCopiedFrames(analyzerData.fieldHierarchy, XmlAnalyzerData::copyFieldMap);

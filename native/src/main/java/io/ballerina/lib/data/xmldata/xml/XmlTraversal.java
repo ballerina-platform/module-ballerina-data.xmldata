@@ -62,6 +62,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Stack;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.xml.namespace.QName;
@@ -126,7 +127,7 @@ class XmlTraversal {
 
     static class XmlTree {
         public Object traverseXml(BXml xml, BMap<BString, Object> options, Type type) {
-            XmlAnalyzerData analyzerData = new XmlAnalyzerData();
+            XmlAnalyzerData analyzerData = new XmlAnalyzerData(this::chooseUnionMembersOfModelGroup);
             DataUtils.updateOptions(options, analyzerData);
             // Matching by URI alone could select a different union member, so the target is first converted with
             // prefixes matched, as before, and by URI alone only if a prefix did not match.
@@ -136,7 +137,7 @@ class XmlTraversal {
                 if (!analyzerData.useSemanticEquality || !analyzerData.namespacePrefixMismatched) {
                     throw e;
                 }
-                XmlAnalyzerData uriOnlyAnalyzerData = new XmlAnalyzerData();
+                XmlAnalyzerData uriOnlyAnalyzerData = new XmlAnalyzerData(this::chooseUnionMembersOfModelGroup);
                 DataUtils.updateOptions(options, uriOnlyAnalyzerData);
                 uriOnlyAnalyzerData.matchNamespaceByUriOnly = true;
                 try {
@@ -534,8 +535,9 @@ class XmlTraversal {
 
             if (state.memberIndex >= 0) {
                 Type chosen = members.get(state.memberIndex);
-                // A projected member is a closed array that is already full, so a further element is dropped.
-                if (state.projected || holdsWithoutProjection(chosen, count) && (state.chosenForText
+                // A projected member is a closed array that is already full. A further element is still converted,
+                // as for a closed array field, and then dropped.
+                if ((state.projected || holdsWithoutProjection(chosen, count)) && (state.chosenForText
                         ? (!hasChildElements(xmlItem) || hasText(xmlItem)) && tryConvertWithMember(
                                 List.of(xmlItem), chosen, textConversion, analyzerData, false, 0)
                         : tryConvertWithMember(List.of(xmlItem), chosen, conversion, analyzerData, false))) {
@@ -590,6 +592,21 @@ class XmlTraversal {
                 }
             }
             throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, currentFieldType);
+        }
+
+        // The group has already checked the order and occurrences of its elements, so they are read again without it.
+        private void chooseUnionMembersOfModelGroup(BMap<BString, Object> recordValue, XmlAnalyzerData analyzerData) {
+            Stack<ModelGroupInfo> modelGroupStack = analyzerData.modelGroupStack;
+            analyzerData.modelGroupStack = new Stack<>();
+            analyzerData.xmlElementInfo.push(new HashMap<>());
+            analyzerData.xsdModelGroupInfo.push(new HashMap<>());
+            try {
+                chooseUnionMembersThatFit(recordValue, analyzerData);
+            } finally {
+                analyzerData.xsdModelGroupInfo.pop();
+                analyzerData.xmlElementInfo.pop();
+                analyzerData.modelGroupStack = modelGroupStack;
+            }
         }
 
         // A closed array member is chosen before the number of elements is known. If it ends with an empty slot that

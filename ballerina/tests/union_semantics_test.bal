@@ -332,3 +332,45 @@ function testTextMemberFallbackNeedsProjection() {
     TextFallbackSibling|error a = parseAsType(xml `<r><a>hello<b>x</b></a></r>`, {allowDataProjection: false});
     test:assertTrue(a is Error);
 }
+
+type SequenceWithUnionPair record {|
+    @Sequence {minOccurs: 1, maxOccurs: 1}
+    UnionPairSequence seq;
+    string tail;
+|};
+
+type UnionPairSequence record {|
+    @SequenceOrder {value: 1}
+    TeamMember[2]|TeamMember p;
+    @SequenceOrder {value: 2}
+    string q;
+|};
+
+// A model group settles its union fields before it closes, as a record does.
+@test:Config {groups: ["unionSemantics"]}
+function testUnionFieldInModelGroupGoesToMemberThatFits() returns error? {
+    string input = "<r><p><name>x</name></p><q>a</q><tail>t</tail></r>";
+    SequenceWithUnionPair a = check parseString(input);
+    SequenceWithUnionPair b = check parseAsType(check xml:fromString(input));
+    test:assertEquals(a, {seq: {p: {name: "x"}, q: "a"}, tail: "t"});
+    test:assertEquals(b, a);
+}
+
+type ProjectedPairOrFlag record {|
+    TeamMember[1]|boolean a;
+|};
+
+// An element past a full closed array member is still converted, as for a closed array field, so an invalid one
+// fails wherever it is.
+@test:Config {groups: ["unionSemantics"]}
+function testElementsPastProjectedMemberAreConverted() returns error? {
+    ProjectedPairOrFlag a = check parseAsType(xml `<r><a><name>x</name></a><a><name>y</name></a></r>`);
+    test:assertEquals(a, {a: [{name: "x"}]});
+    foreach xml input in [xml `<r><a><name>x</name></a><a><c/></a></r>`,
+            xml `<r><a><name>x</name></a><a><name>y</name></a><a><c/></a></r>`] {
+        ProjectedPairOrFlag|error b = parseAsType(input);
+        test:assertTrue(b is Error);
+        ProjectedPairOrFlag|error c = parseString(input.toString());
+        test:assertTrue(c is Error);
+    }
+}
