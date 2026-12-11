@@ -281,14 +281,15 @@ type UnionClosedAndOpen record {|
 @test:Config {groups: ["arrayFields"]}
 function testTooFewElementsInUnionField() returns error? {
     string input = "<R><member><name>a</name></member></R>";
+    // TeamMember[2] cannot be filled from one element, so the next member that fits is chosen.
     UnionClosedAndSingle a = check parseString(input);
-    test:assertEquals(a.member, [{name: "a"}, ()]);
+    test:assertEquals(a.member, {name: "a"});
     UnionClosedAndSingle b = check parseAsType(check xml:fromString(input));
-    test:assertEquals(b.member, [{name: "a"}, ()]);
+    test:assertEquals(b.member, {name: "a"});
     UnionClosedAndOpen c = check parseString(input);
-    test:assertEquals(c.member, [{name: "a"}, ()]);
+    test:assertEquals(c.member, [{name: "a"}]);
     UnionClosedAndOpen d = check parseAsType(check xml:fromString(input));
-    test:assertEquals(d.member, [{name: "a"}, ()]);
+    test:assertEquals(d.member, [{name: "a"}]);
 }
 
 type NilableClosedArray record {|

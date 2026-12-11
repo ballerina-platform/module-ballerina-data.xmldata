@@ -90,11 +90,9 @@ type SingletonFirstHolder record {|
 
 @test:Config {groups: ["unionSingleton"]}
 function testFailedUnionMemberDoesNotLeakState() returns error? {
-    // The second element fits only json[]; until both elements are converted to one member, this is an error
-    // rather than an array that holds a half-built ClosedInner.
-    RecordOrJsonArray|error a = parseAsType(xml `<A><B><name>a</name></B><B><x>1</x></B></A>`);
-    test:assertTrue(a is Error);
-    test:assertTrue((<error>a).message().startsWith("field 'B' cannot be converted into the type"));
+    // The second element fits only json[], so both elements are converted to json[], with no half-built ClosedInner.
+    RecordOrJsonArray a = check parseAsType(xml `<A><B><name>a</name></B><B><x>1</x></B></A>`);
+    test:assertEquals(a, {B: [{name: "a"}, {x: 1}]});
 
     SingletonFirstHolder b = check parseAsType(xml `<r><p><name>A</name></p><name>5</name></r>`);
     test:assertEquals(b, {p: {name: "A"}, name: 5});
