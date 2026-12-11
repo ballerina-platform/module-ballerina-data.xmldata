@@ -194,6 +194,12 @@ function testIndentationAroundCdataIsDropped() returns error? {
             {description: "x y"});
     check assertBothParsers("<R><description><![CDATA[a]]> <![CDATA[b]]></description></R>", DescriptionText,
             {description: "a b"});
+    check assertBothParsers("<R><description>x<![CDATA[ ]]></description></R>", DescriptionText,
+            {description: "x "});
+    check assertBothParsers("<R><description>\n  <![CDATA[ x ]]>\n</description></R>", DescriptionText,
+            {description: " x "});
+    check assertBothParsers("<R><description><![CDATA[x]]> <!--c-->y</description></R>", DescriptionText,
+            {description: "x y"});
 }
 
 @test:Config {groups: ["simple-field-children"]}
