@@ -131,6 +131,21 @@ function testUnionFieldPrefersTheMemberThatHoldsChildElements() returns error? {
     check assertBothParsers("<R><a>t</a></R>", SimpleOrRecord, {a: "t"});
 }
 
+type SimpleOrRecordArray record {|
+    (int|SimpleMember)[] a;
+|};
+
+type SimpleOrRecordClosedArray record {|
+    (int|SimpleMember)[2] a;
+|};
+
+@test:Config {groups: ["simple-field-children"]}
+function testUnionArrayMemberPrefersTheMemberThatHoldsChildElements() returns error? {
+    check assertBothParsers("<R><a><x>1</x></a><a>2</a></R>", SimpleOrRecordArray, {a: [{x: 1}, 2]});
+    check assertBothParsers("<R><a><x>1</x></a><a><x>2</x></a></R>", SimpleOrRecordClosedArray,
+            {a: [{x: 1}, {x: 2}]});
+}
+
 type SplitTextUnion record {|
     int|string a;
 |};
