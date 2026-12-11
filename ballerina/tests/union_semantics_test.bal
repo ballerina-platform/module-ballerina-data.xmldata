@@ -388,3 +388,49 @@ function testElementsPastProjectedSimpleArrayAreDropped() returns error? {
         test:assertEquals(b, {a: [1]});
     }
 }
+
+type ProjectedIntsWithSibling record {|
+    int[1]|TeamMember a;
+    string b?;
+|};
+
+type ChoiceWithUnionPair record {|
+    @Choice {minOccurs: 1, maxOccurs: 1}
+    UnionPairChoice choice;
+    string tail;
+|};
+
+type UnionPairChoice record {|
+    TeamMember[2]|TeamMember p?;
+    string q?;
+|};
+
+type RepeatedSequenceWithUnionPair record {|
+    @Sequence {minOccurs: 1, maxOccurs: 2}
+    UnionPairSequence[] seq;
+    string tail;
+|};
+
+@test:Config {groups: ["unionSemantics"]}
+function testChildElementsPastProjectedSimpleArrayStayOut() returns error? {
+    string input = "<r><a>1</a><a>2</a><a><b>v</b></a></r>";
+    ProjectedIntsWithSibling a = check parseAsType(check xml:fromString(input));
+    test:assertEquals(a, {a: [1]});
+    ProjectedIntsWithSibling b = check parseString(input);
+    test:assertEquals(b, {a: [1]});
+}
+
+@test:Config {groups: ["unionSemantics"]}
+function testUnionFieldInChoiceAndRepeatedSequence() returns error? {
+    string choiceInput = "<r><p><name>x</name></p><tail>t</tail></r>";
+    ChoiceWithUnionPair a = check parseString(choiceInput);
+    test:assertEquals(a, {choice: {p: {name: "x"}}, tail: "t"});
+    ChoiceWithUnionPair b = check parseAsType(check xml:fromString(choiceInput));
+    test:assertEquals(b, a);
+
+    string sequenceInput = "<r><p><name>x</name></p><q>a</q><p><name>y</name></p><q>b</q><tail>t</tail></r>";
+    RepeatedSequenceWithUnionPair c = check parseString(sequenceInput);
+    test:assertEquals(c, {seq: [{p: {name: "x"}, q: "a"}, {p: {name: "y"}, q: "b"}], tail: "t"});
+    RepeatedSequenceWithUnionPair d = check parseAsType(check xml:fromString(sequenceInput));
+    test:assertEquals(d, c);
+}

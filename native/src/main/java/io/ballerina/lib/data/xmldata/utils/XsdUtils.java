@@ -206,8 +206,11 @@ public static void popXsdValidationStacks(XmlAnalyzerMetaData xmlAnalyzerMetaDat
         }
         String completedFieldName = modelGroup.getFieldName();
         if (xmlAnalyzerMetaData instanceof DataUtils.XmlAnalyzerData analyzerData) {
-            analyzerData.unionFieldsCompleter.accept(analyzerData.currentNode, analyzerData);
-            analyzerData.unionFields.remove(analyzerData.currentNode);
+            try {
+                analyzerData.unionFieldsCompleter.accept(analyzerData.currentNode, analyzerData);
+            } finally {
+                analyzerData.unionFields.remove(analyzerData.currentNode);
+            }
         }
         DataUtils.validateFixedLengthArrays(xmlAnalyzerMetaData, xmlAnalyzerMetaData.currentNode);
         xmlAnalyzerMetaData.currentNode = (BMap<BString, Object>) xmlAnalyzerMetaData.nodesStack.pop();

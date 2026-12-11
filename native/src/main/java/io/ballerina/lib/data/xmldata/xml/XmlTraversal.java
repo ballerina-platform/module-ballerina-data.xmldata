@@ -26,6 +26,7 @@ import io.ballerina.lib.data.xmldata.utils.DiagnosticLog;
 import io.ballerina.lib.data.xmldata.utils.QualifiedName;
 import io.ballerina.lib.data.xmldata.utils.QualifiedNameFactory;
 import io.ballerina.lib.data.xmldata.utils.QualifiedNameMap;
+import io.ballerina.lib.data.xmldata.utils.xsd.ElementInfo;
 import io.ballerina.lib.data.xmldata.utils.xsd.ModelGroupInfo;
 import io.ballerina.runtime.api.creators.TypeCreator;
 import io.ballerina.runtime.api.creators.ValueCreator;
@@ -536,14 +537,19 @@ class XmlTraversal {
             if (state.memberIndex >= 0) {
                 Type chosen = members.get(state.memberIndex);
                 // A projected member is a closed array that is already full. A further element is read as for a closed
-                // array field, which drops it, so its child elements are not checked against the other members.
+                // array field, which drops it; for a simple member its child elements are dropped with it.
                 if ((state.projected || holdsWithoutProjection(chosen, count)) && (state.chosenForText
                         ? (!hasChildElements(xmlItem) || hasText(xmlItem)) && tryConvertWithMember(
                                 List.of(xmlItem), chosen, textConversion, analyzerData, false, 0)
-                        : tryConvertWithMember(List.of(xmlItem), chosen, state.projected ? textConversion : conversion,
-                                analyzerData, false))) {
+                        : state.projected ? tryConvertWithMember(List.of(xmlItem), chosen, textConversion,
+                                analyzerData, false, canHoldChildElements(chosen) ? 1 : 0)
+                        : tryConvertWithMember(List.of(xmlItem), chosen, conversion, analyzerData, false))) {
                     state.elements.add(xmlItem);
                     return;
+                }
+                if (state.projected) {
+                    throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName,
+                            currentFieldType);
                 }
             }
 
@@ -597,15 +603,23 @@ class XmlTraversal {
 
         // The group has already checked the order and occurrences of its elements, so they are read again without it.
         private void chooseUnionMembersOfModelGroup(BMap<BString, Object> recordValue, XmlAnalyzerData analyzerData) {
+            // The model groups keep these stacks, and a failed member replaces them with copies, so the stacks
+            // themselves are restored afterwards.
             Stack<ModelGroupInfo> modelGroupStack = analyzerData.modelGroupStack;
+            Stack<HashMap<String, ElementInfo>> xmlElementInfo = analyzerData.xmlElementInfo;
+            Stack<HashMap<String, ModelGroupInfo>> xsdModelGroupInfo = analyzerData.xsdModelGroupInfo;
+            int elementInfoDepth = xmlElementInfo.size();
+            int modelGroupInfoDepth = xsdModelGroupInfo.size();
             analyzerData.modelGroupStack = new Stack<>();
-            analyzerData.xmlElementInfo.push(new HashMap<>());
-            analyzerData.xsdModelGroupInfo.push(new HashMap<>());
+            xmlElementInfo.push(new HashMap<>());
+            xsdModelGroupInfo.push(new HashMap<>());
             try {
                 chooseUnionMembersThatFit(recordValue, analyzerData);
             } finally {
-                analyzerData.xsdModelGroupInfo.pop();
-                analyzerData.xmlElementInfo.pop();
+                xmlElementInfo.setSize(elementInfoDepth);
+                xsdModelGroupInfo.setSize(modelGroupInfoDepth);
+                analyzerData.xmlElementInfo = xmlElementInfo;
+                analyzerData.xsdModelGroupInfo = xsdModelGroupInfo;
                 analyzerData.modelGroupStack = modelGroupStack;
             }
         }
