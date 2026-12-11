@@ -1555,15 +1555,6 @@ class XmlTraversal {
             return orderedTypes;
         }
 
-        private static boolean hasChildElements(BXmlItem xmlItem) {
-            for (BXml child : xmlItem.getChildrenSeq().getChildrenList()) {
-                if (child.getNodeType() == XmlNodeType.ELEMENT) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         private Object convertHeterogeneousSequence(List<BXml> sequence, Type type, XmlAnalyzerData analyzerData) {
             if (isAllChildrenText(sequence)) {
                 return handleCommentInMiddleOfText(sequence, type, analyzerData);
