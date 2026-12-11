@@ -239,7 +239,6 @@ function testTextSplitByCommentInStringUnion() returns error? {
 
     record {|string?...;|} c = check parseString("<r><s>a<!--c-->b</s></r>");
     test:assertEquals(c, {s: "ab"});
-
 }
 
 function describe(anydata|error value) returns string => value is error ? "error: " + value.message() : value.toString();
@@ -622,4 +621,55 @@ function testArrayOfNilableXmlArraysUsesTree() returns error? {
     NestedNilableXmlArrayField a = check parseString("<r><x><a/></x></r>");
     NestedNilableXmlArrayField b = check parseAsType(xml `<r><x><a/></x></r>`);
     test:assertEquals(a, b);
+}
+
+type NilableXmlElementArray record {
+    xml:Element?[] note;
+};
+
+type ElementOrStringArray record {
+    (xml:Element|string)[] item;
+};
+
+type TextOrCommentArray record {
+    (xml:Text|xml:Comment)[] n;
+};
+
+function assertBothXml(string input, typedesc<record {}> t, anydata expected = (), string? errorMessage = ())
+        returns error? {
+    record {}|error a = parseString(input, {}, t);
+    record {}|error b = parseAsType(check xml:fromString(input), {}, t);
+    foreach [string, record {}|error] [api, result] in [["parseString", a], ["parseAsType", b]] {
+        if errorMessage is string {
+            test:assertTrue(result is error, api + ": " + describe(result));
+            test:assertEquals((<error>result).message(), errorMessage, api);
+        } else {
+            test:assertEquals(result, expected, api);
+        }
+    }
+}
+
+type TextOrXmlArray record {
+    (xml:Text|xml)[] n;
+};
+
+type PiOrElementArray record {
+    (xml:ProcessingInstruction|xml:Element)[] n;
+};
+
+// An array whose member type is a union of xml types takes each element with the first member that holds it, in
+// both parsers.
+@test:Config {groups: ["textAndEmpty"]}
+function testArrayOfXmlUnion() returns error? {
+    check assertBothXml("<R><b>1</b><note><a/></note><note/></R>", NamedXmlUnionField,
+            {b: 1, note: [xml `<note><a/></note>`, xml `<note/>`]});
+    check assertBothXml("<R><note><a/></note><note/></R>", NilableXmlElementArray,
+            {note: [xml `<note><a/></note>`, xml `<note/>`]});
+    check assertBothXml("<R><item><a/></item></R>", ElementOrStringArray, {item: [xml `<item><a/></item>`]});
+    check assertBothXml("<R><n>t</n></R>", TextOrCommentArray, {n: [xml `t`]});
+    check assertBothXml("<R><n><a/></n></R>", TextOrCommentArray,
+            errorMessage = "field 'n' cannot be converted into the type '(lang.xml:Text|lang.xml:Comment)[]'");
+    check assertBothXml("<R><n>t</n></R>", TextOrXmlArray, {n: [xml `t`]});
+    check assertBothXml("<R><n><a/></n></R>", TextOrXmlArray, {n: [xml `<n><a/></n>`]});
+    check assertBothXml("<R><n><a/></n></R>", PiOrElementArray, {n: [xml `<n><a/></n>`]});
 }
