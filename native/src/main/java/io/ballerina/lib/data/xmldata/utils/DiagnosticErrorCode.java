@@ -36,7 +36,7 @@ public enum DiagnosticErrorCode {
     EXPECTED_ANYDATA_OR_JSON("XML_ERROR_009", "expected.anydata.or.json"),
     NAMESPACE_MISMATCH("XML_ERROR_010", "namespace.mismatch"),
     TYPE_NAME_MISMATCH_WITH_XML_ELEMENT("XML_ERROR_011", "type.name.mismatch.with.xml.element"),
-    CAN_NOT_READ_STREAM("XML_ERROR_012", "error.cannot.read.stream"),
+    CAN_NOT_READ_STREAM("XML_ERROR_012", "cannot.read.stream"),
     CANNOT_CONVERT_TO_EXPECTED_TYPE("XML_ERROR_013", "cannot.convert.to.expected.type"),
     UNSUPPORTED_TYPE("XML_ERROR_014", "unsupported.type"),
     STREAM_BROKEN("XML_ERROR_015", "stream.broken"),
@@ -58,6 +58,7 @@ public enum DiagnosticErrorCode {
     ATTRIBUTE_CANNOT_CONVERT_INTO_ARRAY_TYPE("XML_ERROR_0031",
             "attributes.cannot.convert.to.array.type"),
     CANNOT_CONVERT_ATTRIBUTE_TO_ARRAY_TYPE("XML_ERROR_0032", "cannot.convert.attributes.to.array.type"),
+    CANNOT_READ_SOURCE_STREAM("XML_ERROR_0033", "cannot.read.source.stream"),
     ATTRIBUTE_CANNOT_CONVERT_INTO_TYPE("XML_ERROR_0034", "attribute.cannot.convert.into.type");
 
     String diagnosticId;
