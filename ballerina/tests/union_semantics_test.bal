@@ -360,8 +360,8 @@ type ProjectedPairOrFlag record {|
     TeamMember[1]|boolean a;
 |};
 
-// An element past a full closed array member is still converted, as for a closed array field, so an invalid one
-// fails wherever it is.
+// An element past a full closed array member is read as for a closed array field: an invalid record fails wherever
+// it is, and a simple value or an element with child elements past a full `int[1]` is dropped.
 @test:Config {groups: ["unionSemantics"]}
 function testElementsPastProjectedMemberAreConverted() returns error? {
     ProjectedPairOrFlag a = check parseAsType(xml `<r><a><name>x</name></a><a><name>y</name></a></r>`);
@@ -372,5 +372,19 @@ function testElementsPastProjectedMemberAreConverted() returns error? {
         test:assertTrue(b is Error);
         ProjectedPairOrFlag|error c = parseString(input.toString());
         test:assertTrue(c is Error);
+    }
+}
+
+type ProjectedIntsOrRecord record {|
+    int[1]|TeamMember a;
+|};
+
+@test:Config {groups: ["unionSemantics"]}
+function testElementsPastProjectedSimpleArrayAreDropped() returns error? {
+    foreach string input in ["<r><a>1</a><a>2</a><a><x/></a></r>", "<r><a>1</a><a>2</a><a>x</a></r>"] {
+        ProjectedIntsOrRecord a = check parseAsType(check xml:fromString(input));
+        test:assertEquals(a, {a: [1]});
+        ProjectedIntsOrRecord b = check parseString(input);
+        test:assertEquals(b, {a: [1]});
     }
 }

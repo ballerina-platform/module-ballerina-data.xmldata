@@ -1903,10 +1903,6 @@ public class DataUtils {
         // group closes.
         public final BiConsumer<BMap<BString, Object>, XmlAnalyzerData> unionFieldsCompleter;
 
-        public XmlAnalyzerData() {
-            this((recordValue, data) -> { });
-        }
-
         public XmlAnalyzerData(BiConsumer<BMap<BString, Object>, XmlAnalyzerData> unionFieldsCompleter) {
             this(new IdentityHashMap<>(), unionFieldsCompleter);
         }

@@ -535,12 +535,13 @@ class XmlTraversal {
 
             if (state.memberIndex >= 0) {
                 Type chosen = members.get(state.memberIndex);
-                // A projected member is a closed array that is already full. A further element is still converted,
-                // as for a closed array field, and then dropped.
+                // A projected member is a closed array that is already full. A further element is read as for a closed
+                // array field, which drops it, so its child elements are not checked against the other members.
                 if ((state.projected || holdsWithoutProjection(chosen, count)) && (state.chosenForText
                         ? (!hasChildElements(xmlItem) || hasText(xmlItem)) && tryConvertWithMember(
                                 List.of(xmlItem), chosen, textConversion, analyzerData, false, 0)
-                        : tryConvertWithMember(List.of(xmlItem), chosen, conversion, analyzerData, false))) {
+                        : tryConvertWithMember(List.of(xmlItem), chosen, state.projected ? textConversion : conversion,
+                                analyzerData, false))) {
                     state.elements.add(xmlItem);
                     return;
                 }
