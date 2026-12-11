@@ -359,7 +359,7 @@ class XmlTraversal {
             if (referredType.getTag() == TypeTags.ARRAY_TAG) {
                 referredType = TypeUtils.getReferredType(((ArrayType) referredType).getElementType());
             }
-            return TypeTags.isXMLTypeTag(referredType.getTag()) || referredType.getTag() == TypeTags.ANYDATA_TAG;
+            return DataUtils.isXmlType(referredType) || referredType.getTag() == TypeTags.ANYDATA_TAG;
         }
 
         // An xml:Text value can hold the text of an element, but not its child elements.

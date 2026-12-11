@@ -650,8 +650,16 @@ public class DataUtils {
         }
 
         ArrayType arrayType = (ArrayType) type;
-        Type elementType = TypeUtils.getReferredType(arrayType.getElementType());
-        return TypeTags.isXMLTypeTag(elementType.getTag());
+        return isXmlType(TypeUtils.getReferredType(arrayType.getElementType()));
+    }
+
+    // An xml type, or a union of xml types such as `xml:Element|xml:Comment`.
+    public static boolean isXmlType(Type type) {
+        if (type.getTag() == TypeTags.UNION_TAG) {
+            return ((UnionType) type).getMemberTypes().stream()
+                    .allMatch(member -> isXmlType(TypeUtils.getReferredType(member)));
+        }
+        return TypeTags.isXMLTypeTag(type.getTag());
     }
 
     // As before attribute values were checked, a value that does not convert leaves an optional field out and
