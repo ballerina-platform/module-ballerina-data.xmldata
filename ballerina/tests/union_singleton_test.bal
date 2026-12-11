@@ -146,3 +146,31 @@ function testFailedUnionMemberDoesNotKeepArrayElement() returns error? {
     OpenRecordOrIntArray c = check parseAsType(xml `<r><f><a>1</a></f><f><a>2</a></f></r>`);
     test:assertEquals(c, {f: [{a: 1}, {a: 2}]});
 }
+
+type RecursiveIntArray int|RecursiveIntArray[];
+
+type RecursiveIntArrayField record {|
+    RecursiveIntArray p;
+|};
+
+// Both parsers must return without overflowing the stack. The projected element is empty, so the value itself
+// is ballerina-platform/ballerina-library#10064.
+@test:Config {groups: ["unionSingleton"]}
+function testRecursiveUnionMemberWithChildElements() returns error? {
+    RecursiveIntArrayField a = check parseAsType(xml `<r><p><x>1</x></p></r>`);
+    RecursiveIntArrayField b = check parseString("<r><p><x>1</x></p></r>");
+    test:assertEquals(a, b);
+}
+
+type NamedOrText record {|
+    record {|string name;|}|string p;
+|};
+
+// The record member cannot convert the element, so the string member still takes its text.
+@test:Config {groups: ["unionSingleton"]}
+function testTextMemberAfterFailedRecordMember() returns error? {
+    NamedOrText a = check parseAsType(xml `<r><p>hello<b>x</b></p></r>`);
+    test:assertEquals(a, {p: "hello"});
+    NamedOrText b = check parseAsType(xml `<r><p>hello<name>x</name></p></r>`);
+    test:assertEquals(b, {p: {name: "x"}});
+}

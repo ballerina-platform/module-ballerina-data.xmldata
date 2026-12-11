@@ -53,11 +53,14 @@ import org.ballerinalang.langlib.xml.Concat;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.xml.namespace.QName;
@@ -517,13 +520,22 @@ class XmlTraversal {
                     ? previousArray.get(nextSlot) : null;
             boolean checkChildElements = hasChildElements(xmlItem) && ((UnionType) currentFieldType).getMemberTypes()
                     .stream().map(TypeUtils::getReferredType).anyMatch(XmlTree::canHoldChildElements);
-            for (Type memberType: ((UnionType) currentFieldType).getMemberTypes()) {
+            List<Type> orderedMembers = new ArrayList<>();
+            List<Type> textOnlyMembers = new ArrayList<>();
+            for (Type memberType : ((UnionType) currentFieldType).getMemberTypes()) {
                 memberType = TypeUtils.getReferredType(memberType);
+                if (memberType.getTag() != TypeTags.ERROR_TAG) {
+                    (checkChildElements && !canHoldChildElements(memberType) ? textOnlyMembers : orderedMembers)
+                            .add(memberType);
+                }
+            }
+            // A member that drops the child elements is tried only after every member that can hold them fails, and
+            // only when the element has text for it.
+            if (hasText(xmlItem)) {
+                orderedMembers.addAll(textOnlyMembers);
+            }
+            for (Type memberType : orderedMembers) {
                 try {
-                    if (memberType.getTag() == TypeTags.ERROR_TAG
-                            || checkChildElements && !canHoldChildElements(memberType)) {
-                        continue;
-                    }
                     convertToFieldType(xmlItem, currentField, fieldName, memberType, mapValue, analyzerData);
                     return;
                 } catch (Exception ex) {
@@ -541,16 +553,32 @@ class XmlTraversal {
             throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, currentFieldType);
         }
 
+        private static boolean hasText(BXmlItem xmlItem) {
+            for (BXml child : xmlItem.getChildrenSeq().getChildrenList()) {
+                if (child.getNodeType() == XmlNodeType.TEXT && !child.getTextValue().isBlank()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // A member read from text only would drop the child elements when another member can hold them.
         private static boolean canHoldChildElements(Type memberType) {
+            return canHoldChildElements(memberType, Collections.newSetFromMap(new IdentityHashMap<>()));
+        }
+
+        // A union already on the walk adds nothing, so a recursive type such as `int|T[]` ends there.
+        private static boolean canHoldChildElements(Type memberType, Set<Type> visitedUnions) {
             Type type = memberType.getTag() == TypeTags.ARRAY_TAG
                     ? TypeUtils.getReferredType(((ArrayType) memberType).getElementType()) : memberType;
             return switch (type.getTag()) {
-                case TypeTags.RECORD_TYPE_TAG, TypeTags.MAP_TAG, TypeTags.ANYDATA_TAG, TypeTags.JSON_TAG -> true;
-                case TypeTags.UNION_TAG -> ((UnionType) type).getMemberTypes().stream()
+                case TypeTags.RECORD_TYPE_TAG, TypeTags.MAP_TAG, TypeTags.ANYDATA_TAG, TypeTags.JSON_TAG,
+                     TypeTags.TUPLE_TAG, TypeTags.TABLE_TAG, TypeTags.XML_TAG, TypeTags.XML_ELEMENT_TAG -> true;
+                case TypeTags.UNION_TAG -> visitedUnions.add(type) && ((UnionType) type).getMemberTypes().stream()
                         .map(TypeUtils::getReferredType)
-                        .anyMatch(member -> member.getTag() != TypeTags.ERROR_TAG && canHoldChildElements(member));
-                default -> TypeTags.isXMLTypeTag(type.getTag()) && type.getTag() != TypeTags.XML_TEXT_TAG;
+                        .anyMatch(member -> member.getTag() != TypeTags.ERROR_TAG
+                                && canHoldChildElements(member, visitedUnions));
+                default -> false;
             };
         }
 
