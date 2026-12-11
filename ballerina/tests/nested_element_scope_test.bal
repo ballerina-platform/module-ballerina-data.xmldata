@@ -146,6 +146,18 @@ function testUnionArrayMemberPrefersTheMemberThatHoldsChildElements() returns er
             {a: [{x: 1}, {x: 2}]});
 }
 
+type SimpleOrRecordRest record {|
+    (string|SimpleMember)...;
+|};
+
+@test:Config {groups: ["simple-field-children"]}
+function testUnionMembersThatDropChildElementsNeedText() returns error? {
+    check assertBothParsers("<R><a><x>bad</x></a></R>", SimpleOrRecordArray,
+            "field 'a' cannot be converted into the type '(int|data.xmldata:SimpleMember)[]'");
+    check assertBothParsers("<R><a>3<x>bad</x></a></R>", SimpleOrRecordArray, {a: [3]});
+    check assertBothParsers("<R><y>t<x>1</x></y></R>", SimpleOrRecordRest, {y: {x: 1}});
+}
+
 type SplitTextUnion record {|
     int|string a;
 |};
@@ -177,6 +189,10 @@ function testIndentationAroundCdataIsDropped() returns error? {
     check assertBothParsers("<R><description>\n  <![CDATA[<b>]]>\n</description></R>", DescriptionText,
             {description: "<b>"});
     check assertBothParsers("<R><description>a <![CDATA[b]]></description></R>", DescriptionText,
+            {description: "a b"});
+    check assertBothParsers("<R><description>x<![CDATA[ ]]>y</description></R>", DescriptionText,
+            {description: "x y"});
+    check assertBothParsers("<R><description><![CDATA[a]]> <![CDATA[b]]></description></R>", DescriptionText,
             {description: "a b"});
 }
 

@@ -840,8 +840,8 @@ class XmlParser {
         }
     }
 
-    // Within a run, a CDATA section and the text around it are separate pieces. As parseAsType does for the text
-    // items of the element tree, blank pieces such as indentation are dropped when there are several.
+    // Within a run, a CDATA section and the text around it are separate pieces, joined as parseAsType joins the
+    // text items of the element tree.
     private static final class TextRuns {
         private final List<String> runs = new ArrayList<>();
         private final List<String> pieces = new ArrayList<>();
@@ -861,13 +861,7 @@ class XmlParser {
             if (pieces.size() == 1) {
                 runs.add(pieces.get(0));
             } else if (pieces.size() > 1) {
-                StringBuilder run = new StringBuilder();
-                for (String textPiece : pieces) {
-                    if (!textPiece.isBlank()) {
-                        run.append(textPiece);
-                    }
-                }
-                runs.add(run.toString());
+                runs.add(DataUtils.joinTextPieces(pieces));
             }
             pieces.clear();
         }

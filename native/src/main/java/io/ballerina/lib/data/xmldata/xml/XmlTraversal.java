@@ -1230,7 +1230,7 @@ class XmlTraversal {
             Object previousValue = mapValue.get(bElementName);
             long previousLength = previousValue instanceof BArray array ? array.getLength() : -1;
 
-            for (Type memberType: ((UnionType) elementType).getMemberTypes()) {
+            for (Type memberType: getMembersInMatchOrder(xmlItem, (UnionType) elementType)) {
                 memberType = TypeUtils.getReferredType(memberType);
                 if (memberType.getTag() == TypeTags.ERROR_TAG) {
                     continue;
@@ -1450,8 +1450,7 @@ class XmlTraversal {
                     (BMap<BString, Object>) convertHeterogeneousSequence(newSequence, type, analyzerData);
         }
 
-        // The tree keeps a CDATA section as a text item of its own, so adjacent text is one value. As for text split
-        // by comments, blank items such as indentation around the section are dropped.
+        // The tree keeps a CDATA section as a text item of its own, so adjacent text is one value.
         private static List<BXml> mergeAdjacentText(List<BXml> sequence) {
             List<BXml> merged = new ArrayList<>(sequence.size());
             int runStart = 0;
@@ -1462,13 +1461,9 @@ class XmlTraversal {
                 if (i - runStart == 1) {
                     merged.add(sequence.get(runStart));
                 } else if (i - runStart > 1) {
-                    StringBuilder text = new StringBuilder();
-                    for (BXml textItem : sequence.subList(runStart, i)) {
-                        if (!textItem.getTextValue().isBlank()) {
-                            text.append(textItem.getTextValue());
-                        }
-                    }
-                    merged.add(ValueCreator.createXmlText(text.toString()));
+                    List<String> pieces = new ArrayList<>(i - runStart);
+                    sequence.subList(runStart, i).forEach(textItem -> pieces.add(textItem.getTextValue()));
+                    merged.add(ValueCreator.createXmlText(DataUtils.joinTextPieces(pieces)));
                 }
                 if (i < sequence.size()) {
                     merged.add(sequence.get(i));
@@ -1507,8 +1502,11 @@ class XmlTraversal {
             List<Type> orderedTypes = new ArrayList<>(memberTypes.size());
             memberTypes.stream().filter(type -> canHoldChildElements(TypeUtils.getReferredType(type)))
                     .forEach(orderedTypes::add);
-            memberTypes.stream().filter(type -> !canHoldChildElements(TypeUtils.getReferredType(type)))
-                    .forEach(orderedTypes::add);
+            // As for a union field, a member that drops the child elements needs text of the element to read.
+            if (orderedTypes.isEmpty() || hasText(xmlItem)) {
+                memberTypes.stream().filter(type -> !canHoldChildElements(TypeUtils.getReferredType(type)))
+                        .forEach(orderedTypes::add);
+            }
             return orderedTypes;
         }
 

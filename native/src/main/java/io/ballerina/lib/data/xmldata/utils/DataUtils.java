@@ -536,6 +536,20 @@ public class DataUtils {
     }
 
     // A field of such a type gets its value only from the element's text, so an empty element leaves it unset.
+    // Blank pieces at the ends of a run, such as indentation around a CDATA section, are dropped; blank pieces
+    // between text, such as a CDATA section holding a space, are kept.
+    public static String joinTextPieces(List<String> pieces) {
+        int first = 0;
+        int last = pieces.size() - 1;
+        while (first <= last && pieces.get(first).isBlank()) {
+            first++;
+        }
+        while (last >= first && pieces.get(last).isBlank()) {
+            last--;
+        }
+        return String.join("", pieces.subList(first, last + 1));
+    }
+
     public static boolean isNonNilableScalar(Type type) {
         return switch (type.getTag()) {
             case TypeTags.FINITE_TYPE_TAG -> !((FiniteType) type).getValueSpace().contains(null);
