@@ -53,11 +53,14 @@ import org.ballerinalang.langlib.xml.Concat;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import javax.xml.namespace.QName;
@@ -267,7 +270,6 @@ class XmlTraversal {
                 return;
             }
             if (fieldType.getTag() == TypeTags.UNION_TAG) {
-                XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
                 for (Type memberType: ((UnionType) fieldType).getMemberTypes()) {
                     try {
                         if (!(value instanceof BArray) && memberType.getTag() == TypeTags.ARRAY_TAG) {
@@ -277,7 +279,6 @@ class XmlTraversal {
                         fieldType = memberType;
                         break;
                     } catch (Exception ex) {
-                        analyzerData.resetFrom(clonedAnalyzerData);
                         // ignore
                     }
                 }
@@ -507,21 +508,103 @@ class XmlTraversal {
         private void convertFieldTypeToUnion(BXmlItem xmlItem, Field currentField, String fieldName,
                              Type currentFieldType, BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
             XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
-            for (Type memberType: ((UnionType) currentFieldType).getMemberTypes()) {
+            BString bFieldName = StringUtils.fromString(fieldName);
+            boolean wasPresent = mapValue.containsKey(bFieldName);
+            // Only an array read from earlier elements is restored; any other value, such as a default, is cleared.
+            BArray previousArray = mapValue.get(bFieldName) instanceof BArray array
+                    && analyzerData.arrayIndexes.peek().containsKey(fieldName) ? array : null;
+            long previousLength = previousArray != null ? previousArray.getLength() : -1;
+            // A closed array keeps its length, so a failed member can only have written the slot after the last one.
+            long nextSlot = previousArray != null ? analyzerData.arrayIndexes.peek().get(fieldName) + 1 : -1;
+            Object previousSlotValue = previousArray != null && nextSlot < previousLength
+                    ? previousArray.get(nextSlot) : null;
+            boolean checkChildElements = hasChildElements(xmlItem) && ((UnionType) currentFieldType).getMemberTypes()
+                    .stream().map(TypeUtils::getReferredType).anyMatch(XmlTree::canHoldChildElements);
+            List<Type> orderedMembers = new ArrayList<>();
+            List<Type> textOnlyMembers = new ArrayList<>();
+            for (Type memberType : ((UnionType) currentFieldType).getMemberTypes()) {
                 memberType = TypeUtils.getReferredType(memberType);
+                if (memberType.getTag() != TypeTags.ERROR_TAG) {
+                    (checkChildElements && !canHoldChildElements(memberType) ? textOnlyMembers : orderedMembers)
+                            .add(memberType);
+                }
+            }
+            // A member that drops the child elements is tried only after every member that can hold them fails, and
+            // only when the element has text for it.
+            if (hasText(xmlItem)) {
+                orderedMembers.addAll(textOnlyMembers);
+            }
+            for (Type memberType : orderedMembers) {
                 try {
-                    if (memberType.getTag() == TypeTags.ERROR_TAG) {
-                        continue;
-                    }
                     convertToFieldType(xmlItem, currentField, fieldName, memberType, mapValue, analyzerData);
                     return;
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
-                    mapValue.put(StringUtils.fromString(fieldName), null);
-                    // ignore
+                    if (previousArray != null) {
+                        mapValue.put(bFieldName,
+                                restoreArray(previousArray, previousLength, nextSlot, previousSlotValue));
+                    } else if (wasPresent) {
+                        mapValue.put(bFieldName, null);
+                    } else {
+                        mapValue.remove(bFieldName);
+                    }
                 }
             }
             throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, currentFieldType);
+        }
+
+        private static boolean hasText(BXmlItem xmlItem) {
+            for (BXml child : xmlItem.getChildrenSeq().getChildrenList()) {
+                if (child.getNodeType() == XmlNodeType.TEXT && !child.getTextValue().isBlank()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // A member read from text only would drop the child elements when another member can hold them.
+        private static boolean canHoldChildElements(Type memberType) {
+            return canHoldChildElements(memberType, Collections.newSetFromMap(new IdentityHashMap<>()));
+        }
+
+        // A union already on the walk adds nothing, so a recursive type such as `int|T[]` ends there.
+        private static boolean canHoldChildElements(Type memberType, Set<Type> visitedUnions) {
+            Type type = memberType.getTag() == TypeTags.ARRAY_TAG
+                    ? TypeUtils.getReferredType(((ArrayType) memberType).getElementType()) : memberType;
+            return switch (type.getTag()) {
+                case TypeTags.RECORD_TYPE_TAG, TypeTags.MAP_TAG, TypeTags.ANYDATA_TAG, TypeTags.JSON_TAG,
+                     TypeTags.TUPLE_TAG, TypeTags.TABLE_TAG, TypeTags.XML_TAG, TypeTags.XML_ELEMENT_TAG -> true;
+                case TypeTags.UNION_TAG -> visitedUnions.add(type) && ((UnionType) type).getMemberTypes().stream()
+                        .map(TypeUtils::getReferredType)
+                        .anyMatch(member -> member.getTag() != TypeTags.ERROR_TAG
+                                && canHoldChildElements(member, visitedUnions));
+                default -> false;
+            };
+        }
+
+        // A failed member may already have added its element to the array read for earlier elements.
+        private static BArray restoreArray(BArray array, long previousLength, long nextSlot,
+                                           Object previousSlotValue) {
+            ArrayType arrayType = (ArrayType) TypeUtils.getReferredType(array.getType());
+            if (arrayType.getState() == ArrayType.ArrayState.OPEN) {
+                if (array.getLength() > previousLength) {
+                    array.setLength(previousLength);
+                }
+                return array;
+            }
+            if (nextSlot >= previousLength) {
+                return array;
+            }
+            if (previousSlotValue != null) {
+                array.add(nextSlot, previousSlotValue);
+                return array;
+            }
+            // An empty slot of a closed array cannot be set back to (), so the elements read before are copied.
+            BArray restored = ValueCreator.createArrayValue(arrayType);
+            for (long i = 0; i < nextSlot; i++) {
+                restored.add(i, array.get(i));
+            }
+            return restored;
         }
 
         private void convertToArrayType(BXmlItem xmlItem, Field field, BMap<BString, Object> mapValue,

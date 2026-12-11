@@ -30,6 +30,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - Fix `parseString` failing with "xml root element is missing" for a document with a DOCTYPE declaration
 - Fix `parseStream` treating a `0xFF` byte as the end of the input
 - Fix `parseStream` failing on a source stream that yields many empty byte arrays
+- [[#9426] Fix the `NullPointerException` when constraint validation fails in a program that does not import `ballerina/constraint`, and the conversion of a field that is a union of a record and a singleton or enum](https://github.com/ballerina-platform/ballerina-library/issues/9426)
 
 ### Changed
 - [[#9506] Return an error naming the attribute when the value of a required `@xmldata:Attribute` field does not convert to its type, instead of setting the field to a filler value. As before, a value that does not convert leaves an optional attribute field out, keeps a default value, and gives `()` for a nilable attribute field](https://github.com/ballerina-platform/ballerina-library/issues/9506)
@@ -40,6 +41,8 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9643] Apply the element-depth limit of 1000 to `parseAsType`, as `parseString` does](https://github.com/ballerina-platform/ballerina-library/issues/9643)
 - [[#9695] Return the source stream's error from `parseStream` instead of treating it as the end of the input](https://github.com/ballerina-platform/ballerina-library/issues/9695)
 - Return an error for an entity reference that is not replaced, such as an external entity, instead of dropping it
+- In `parseAsType`, and in `parseString` for union targets, a union member that fails for a declared field no longer discards the array read for earlier elements of that field, so repeated elements that the record member rejects now fill a following array member instead of failing. A failed member's write to that array is undone; an earlier value that is not an array, such as a record, is still cleared. An element with child elements does not go to a member of a union-typed field that cannot hold them when another member can. This does not yet apply to the element type of an array field, such as `(string|R)[]` (ballerina-platform/ballerina-library#10088). A union-typed rest field still clears its value when a later member fails
+- The compiler plugin id is now `data.xmldata-compiler-plugin`. It was `constraint-compiler-plugin`, the same id as the plugin of `ballerina/constraint`, which this package now depends on
 
 ## [1.7.1] - 2026-10-16
 ### Changed

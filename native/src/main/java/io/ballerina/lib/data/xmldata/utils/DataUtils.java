@@ -64,6 +64,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.Stack;
+import java.util.function.UnaryOperator;
 
 import javax.xml.namespace.QName;
 
@@ -1850,12 +1851,15 @@ public class DataUtils {
         @SuppressWarnings("unchecked")
         public static XmlAnalyzerData copy(XmlAnalyzerData analyzerData) {
             XmlAnalyzerData data = new XmlAnalyzerData();
+            data.currentNode = analyzerData.currentNode;
             data.nodesStack = (Stack<Object>) analyzerData.nodesStack.clone();
-            data.fieldHierarchy = (Stack<QualifiedNameMap<Field>>) analyzerData.fieldHierarchy.clone();
-            data.visitedFieldHierarchy = (Stack<QualifiedNameMap<Field>>) analyzerData.visitedFieldHierarchy.clone();
-            data.attributeHierarchy = (Stack<QualifiedNameMap<Field>>) analyzerData.attributeHierarchy.clone();
+            data.fieldHierarchy = cloneWithCopiedFrames(analyzerData.fieldHierarchy, XmlAnalyzerData::copyFieldMap);
+            data.visitedFieldHierarchy =
+                    cloneWithCopiedFrames(analyzerData.visitedFieldHierarchy, XmlAnalyzerData::copyFieldMap);
+            data.attributeHierarchy =
+                    cloneWithCopiedFrames(analyzerData.attributeHierarchy, XmlAnalyzerData::copyFieldMap);
             data.restTypes = (Stack<Type>) analyzerData.restTypes.clone();
-            data.arrayIndexes = (Stack<HashMap<String, Integer>>) analyzerData.arrayIndexes.clone();
+            data.arrayIndexes = cloneWithCopiedFrames(analyzerData.arrayIndexes, HashMap::new);
             data.rootRecord = analyzerData.rootRecord;
             data.currentField = analyzerData.currentField;
             data.attributePrefix = analyzerData.attributePrefix;
@@ -1866,11 +1870,30 @@ public class DataUtils {
             data.xmlElementInfo = (Stack<HashMap<String, ElementInfo>>) analyzerData.xmlElementInfo.clone();
             data.xsdModelGroupInfo = (Stack<HashMap<String, ModelGroupInfo>>) analyzerData.xsdModelGroupInfo.clone();
             data.modelGroupStack = (Stack<ModelGroupInfo>) analyzerData.modelGroupStack.clone();
+            data.recordTypeStack.addAll(analyzerData.recordTypeStack);
 
             return data;
         }
 
-        public void resetFrom(XmlAnalyzerData analyzerData) {
+        // A failed attempt can close a record and write to the frame below it, so every frame is copied.
+        private static <T> Stack<T> cloneWithCopiedFrames(Stack<T> stack, UnaryOperator<T> copier) {
+            Stack<T> clone = new Stack<>();
+            for (T frame : stack) {
+                clone.push(copier.apply(frame));
+            }
+            return clone;
+        }
+
+        private static QualifiedNameMap<Field> copyFieldMap(QualifiedNameMap<Field> fieldMap) {
+            return new QualifiedNameMap<>(new LinkedHashMap<>(fieldMap.getMembers()));
+        }
+
+        // Restores a fresh copy of the snapshot, so that a later failed attempt cannot change the snapshot itself.
+        public void resetFrom(XmlAnalyzerData snapshot) {
+            XmlAnalyzerData analyzerData = copy(snapshot);
+            this.recordTypeStack.clear();
+            this.recordTypeStack.addAll(analyzerData.recordTypeStack);
+            this.currentNode = analyzerData.currentNode;
             this.nodesStack = analyzerData.nodesStack;
             this.fieldHierarchy = analyzerData.fieldHierarchy;
             this.visitedFieldHierarchy = analyzerData.visitedFieldHierarchy;
