@@ -240,6 +240,9 @@ function testTextSplitByCommentInStringUnion() returns error? {
     record {|string?...;|} c = check parseString("<r><s>a<!--c-->b</s></r>");
     test:assertEquals(c, {s: "ab"});
 
+    IntOrStringField d = check parseString("<r><s>1<!--c-->2</s></r>");
+    IntOrStringField d2 = check parseAsType(xml `<r><s>1<!--c-->2</s></r>`);
+    test:assertEquals(d, d2);
 }
 
 function describe(anydata|error value) returns string => value is error ? "error: " + value.message() : value.toString();
@@ -528,6 +531,10 @@ function assertSameResult(anydata|error actual, anydata|error expected, string l
 
 @test:Config {groups: ["textAndEmpty"]}
 function testXmlUnionTypesAndContentFields() returns error? {
+    NamedXmlUnionField|error a = parseString("<R><x><b>1</b></x></R>");
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), "required field 'b' not present in XML");
+
     NamedXmlUnionField b = check parseString("<R><b>1</b><note><a/></note></R>");
     test:assertEquals(b, {b: 1, note: xml `<note><a/></note>`});
     assertSameResult(b, parseAsType(xml `<R><b>1</b><note><a/></note></R>`, {}, NamedXmlUnionField), "named");

@@ -224,10 +224,10 @@ type ArraysWithTextField record {|
 |};
 
 @test:Config {groups: ["unionSemantics"]}
-function testMixedContentKeptWhenLaterMemberChosen() returns error? {
-    check assertBoth("<r><a>1<b>y</b></a><a>x</a></r>", ArraysWithTextField, "{\"a\":[\"1\",\"x\"],\"b\":\"y\"}");
-    check assertBoth("<r><a>1<b>y</b></a><a>2</a></r>", ArraysWithTextField, "{\"a\":[1,2],\"b\":\"y\"}");
-    check assertBothFail("<r><a>1<b>y</b></a><a>x<b>z</b></a></r>", ArraysWithTextField);
+function testChildElementsOfSimpleMembersDropped() returns error? {
+    check assertBoth("<r><a>1<b>y</b></a><a>x</a></r>", ArraysWithTextField, "{\"a\":[\"1\",\"x\"]}");
+    check assertBoth("<r><a>1<b>y</b></a><a>2</a></r>", ArraysWithTextField, "{\"a\":[1,2]}");
+    check assertBoth("<r><a>1<b>y</b></a><a>x<b>z</b></a></r>", ArraysWithTextField, "{\"a\":[\"1\",\"x\"]}");
 }
 
 type FitInner record {|
@@ -270,10 +270,10 @@ type FitNilableSingleton record {|
 |};
 
 @test:Config {groups: ["unionSemantics"]}
-function testMemberThatFitsKeepsChildElementsOnce() returns error? {
+function testMemberThatFitsDropsChildElements() returns error? {
+    // A simple member reads only the element's own text, so <b> stays out of the record.
     FitWithSibling a = check parseAsType(xml `<r><a>1<b>y</b></a></r>`);
-    test:assertEquals(a.a, 1);
-    test:assertEquals(a.b, ["y"]);
+    test:assertEquals(a, {a: 1});
 
     // () is a valid member of the closed array, so the first member is kept.
     FitNilableSingleton b = check parseAsType(xml `<R><a>x</a></R>`);

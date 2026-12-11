@@ -516,12 +516,40 @@ public class DataUtils {
         return typeTag == TypeTags.STRING_TAG || typeTag == TypeTags.ANYDATA_TAG || typeTag == TypeTags.JSON_TAG;
     }
 
+    public static Type getArrayMemberOrType(Type type) {
+        type = TypeUtils.getReferredType(type);
+        return type.getTag() == TypeTags.ARRAY_TAG
+                ? TypeUtils.getReferredType(((ArrayType) type).getElementType()) : type;
+    }
+
+    // Text split by markup only fits string types, so a union takes it as its string member.
+    public static Type getSplitTextType(Type type) {
+        return getArrayMemberOrType(type).getTag() == TypeTags.UNION_TAG ? PredefinedTypes.TYPE_STRING : type;
+    }
+
     public static boolean canHoldString(Type type) {
         if (type.getTag() == TypeTags.UNION_TAG) {
             return ((UnionType) type).getMemberTypes().stream()
                     .anyMatch(member -> canHoldString(TypeUtils.getReferredType(member)));
         }
         return isStringValueAssignable(type.getTag());
+    }
+
+    // Indentation at the ends of a run, such as line breaks around a CDATA section, is dropped; other text is kept.
+    public static String joinTextPieces(List<String> pieces) {
+        int first = 0;
+        int last = pieces.size() - 1;
+        while (first <= last && isIndentation(pieces.get(first))) {
+            first++;
+        }
+        while (last >= first && isIndentation(pieces.get(last))) {
+            last--;
+        }
+        return String.join("", pieces.subList(first, last + 1));
+    }
+
+    private static boolean isIndentation(String text) {
+        return text.isBlank() && (text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0);
     }
 
     // A field of such a type gets its value only from the element's text, so an empty element leaves it unset.

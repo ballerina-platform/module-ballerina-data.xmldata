@@ -225,11 +225,11 @@ class XmlTraversal {
                     if (!(DataUtils.isXMLArrayType(type) || TypeTags.isXMLTypeTag(type.getTag()))) {
                         convertElement((BXmlItem) xml, analyzerData);
                     } else {
-                        convertXml(xml, type.getTag(), analyzerData);
+                        convertXml(xml, type.getTag(), analyzerData, false);
                     }
                 }
                 case SEQUENCE -> convertSequence((BXmlSequence) xml, type, analyzerData);
-                case TEXT -> convertXml(xml, TypeTags.STRING_TAG, analyzerData);
+                case TEXT -> convertXml(xml, TypeTags.STRING_TAG, analyzerData, false);
             }
 
             return analyzerData.currentNode;
@@ -255,7 +255,7 @@ class XmlTraversal {
         }
 
         @SuppressWarnings("unchecked")
-        private void convertXml(BXml xml, int typeTag, XmlAnalyzerData analyzerData) {
+        private void convertXml(BXml xml, int typeTag, XmlAnalyzerData analyzerData, boolean isSplitText) {
             Field currentField = analyzerData.currentField;
             BMap<BString, Object> mapValue = analyzerData.currentNode;
             boolean isText = typeTag == TypeTags.STRING_TAG;
@@ -287,6 +287,7 @@ class XmlTraversal {
 
             fieldType = TypeUtils.getReferredType(fieldType);
             BString fieldName = StringUtils.fromString(currentField.getFieldName());
+            boolean splitText = isSplitText && !DataUtils.isXmlTextType(fieldType);
             Object value = mapValue.get(fieldName);
             if (value instanceof BArray array && !fieldName.getValue().equals(textFieldName)
                     && DataUtils.isPastClosedArraySize(array.getType(), fieldName.getValue(), analyzerData)) {
@@ -299,7 +300,11 @@ class XmlTraversal {
                         if (!(value instanceof BArray) && memberType.getTag() == TypeTags.ARRAY_TAG) {
                             continue;
                         }
-                        convertedValue = convertXmlValue(xml, isText, memberType);
+                        if (splitText && !DataUtils.canHoldString(DataUtils.getArrayMemberOrType(memberType))) {
+                            continue;
+                        }
+                        Type textType = splitText ? DataUtils.getSplitTextType(memberType) : memberType;
+                        convertedValue = convertXmlValue(xml, isText, textType);
                         fieldType = memberType;
                         break;
                     } catch (Exception ex) {
@@ -310,7 +315,8 @@ class XmlTraversal {
                     throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, fieldType);
                 }
             } else {
-                convertedValue = convertXmlValue(xml, isText, fieldType);
+                Type textType = splitText ? DataUtils.getSplitTextType(fieldType) : fieldType;
+                convertedValue = convertXmlValue(xml, isText, textType);
             }
 
             if (value instanceof BArray) {
@@ -523,7 +529,8 @@ class XmlTraversal {
                     if (TypeTags.isXMLTypeTag(currentFieldType.getTag())) {
                         traverseXml(xmlItem, currentFieldType, analyzerData);
                     } else {
-                        traverseXml(xmlItem.getChildrenSeq(), currentFieldType, analyzerData);
+                        convertSequence(getTextContent(xmlItem, fieldName, currentFieldType, analyzerData),
+                                currentFieldType, analyzerData);
                     }
                 }
             }
@@ -926,14 +933,15 @@ class XmlTraversal {
                         elementType, mapValue, analyzerData);
                 case TypeTags.XML_TAG, TypeTags.XML_ELEMENT_TAG, TypeTags.XML_TEXT_TAG -> traverseXml(xmlItem,
                         fieldType, analyzerData);
-                default -> traverseXml(xmlItem.getChildrenSeq(), fieldType, analyzerData);
+                default -> convertSequence(getTextContent(xmlItem, fieldName, fieldType, analyzerData), fieldType,
+                        analyzerData);
             }
         }
 
         private void convertToUnionMemberType(BXmlItem xmlItem, String fieldName, ArrayType fieldType,
                       Type elementType, BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
             XmlAnalyzerData clonedAnalyzerData = XmlAnalyzerData.copy(analyzerData);
-            for (Type memberType: ((UnionType) elementType).getMemberTypes()) {
+            for (Type memberType: getMembersInMatchOrder(xmlItem, (UnionType) elementType)) {
                 memberType = TypeUtils.getReferredType(memberType);
                 if (memberType.getTag() == TypeTags.ERROR_TAG) {
                     continue;
@@ -1222,7 +1230,7 @@ class XmlTraversal {
             Object previousValue = mapValue.get(bElementName);
             long previousLength = previousValue instanceof BArray array ? array.getLength() : -1;
 
-            for (Type memberType: ((UnionType) elementType).getMemberTypes()) {
+            for (Type memberType: getMembersInMatchOrder(xmlItem, (UnionType) elementType)) {
                 memberType = TypeUtils.getReferredType(memberType);
                 if (memberType.getTag() == TypeTags.ERROR_TAG) {
                     continue;
@@ -1294,12 +1302,12 @@ class XmlTraversal {
                                 TypeCreator.createField(restType, analyzerData.textFieldName, SymbolFlags.REQUIRED);
                         analyzerData.nodesStack.push(analyzerData.currentNode);
                         analyzerData.currentNode = nextValue;
-                        traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+                        traverseChildrenInRestScope(xmlItem, DataUtils.getArrayMemberOrType(restType), analyzerData);
                         analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
                         return;
                     }
                 }
-                traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+                convertSequence(getTextContent(xmlItem), restType, analyzerData);
                 return;
             }
             BMap<BString, Object> nextValue =
@@ -1319,24 +1327,7 @@ class XmlTraversal {
             analyzerData.nodesStack.push(analyzerData.currentNode);
             analyzerData.currentNode = nextValue;
             handleAttributesRest(xmlItem, nextValue, restType, useSemanticEquality);
-
-            analyzerData.fieldHierarchy.push(new QualifiedNameMap<>(new HashMap<>()));
-            analyzerData.visitedFieldHierarchy.push(new QualifiedNameMap<>(new HashMap<>()));
-            analyzerData.xsdModelGroupInfo.push(new HashMap<>());
-            analyzerData.xmlElementInfo.push(new HashMap<>());
-            analyzerData.arrayIndexes.push(new HashMap<>());
-            if (restType.getTag() == TypeTags.ARRAY_TAG) {
-                Type memberType = ((ArrayType) restType).getElementType();
-                analyzerData.restTypes.push(memberType);
-                traverseXml(xmlItem.getChildrenSeq(), memberType, analyzerData);
-            } else {
-                analyzerData.restTypes.push(restType);
-                traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
-            }
-            analyzerData.fieldHierarchy.pop();
-            analyzerData.visitedFieldHierarchy.pop();
-            analyzerData.restTypes.pop();
-            analyzerData.arrayIndexes.pop();
+            traverseChildrenInRestScope(xmlItem, DataUtils.getArrayMemberOrType(restType), analyzerData);
             analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
         }
 
@@ -1354,12 +1345,12 @@ class XmlTraversal {
                             TypeCreator.createField(restType, analyzerData.textFieldName, SymbolFlags.REQUIRED);
                     analyzerData.nodesStack.push(analyzerData.currentNode);
                     analyzerData.currentNode = nextValue;
-                    traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+                    traverseChildrenInRestScope(xmlItem, DataUtils.getArrayMemberOrType(restType), analyzerData);
                     analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
                     return;
                 }
             }
-            traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+            convertSequence(getTextContent(xmlItem), restType, analyzerData);
         }
 
         private void convertToJsonOrAnydataAsRestType(BXmlItem xmlItem, BString bElementName, Type restType,
@@ -1370,7 +1361,7 @@ class XmlTraversal {
             analyzerData.nodesStack.push(analyzerData.currentNode);
             analyzerData.currentNode = nextValue;
             handleAttributesRest(xmlItem, nextValue, restType, analyzerData.useSemanticEquality);
-            traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+            traverseChildrenInRestScope(xmlItem, restType, analyzerData);
             analyzerData.currentNode = (BMap<BString, Object>) analyzerData.nodesStack.pop();
         }
 
@@ -1381,6 +1372,14 @@ class XmlTraversal {
                 }
             }
             return true;
+        }
+
+        // The children of an element that maps to no field match only the rest type, not the enclosing record.
+        private void traverseChildrenInRestScope(BXmlItem xmlItem, Type restType, XmlAnalyzerData analyzerData) {
+            updateNextMap(restType, analyzerData);
+            analyzerData.arrayIndexes.push(new HashMap<>());
+            traverseXml(xmlItem.getChildrenSeq(), restType, analyzerData);
+            DataUtils.popExpectedTypeStacks(analyzerData);
         }
 
         private boolean isElementHasAttributes(BXmlItem xmlItem) {
@@ -1417,7 +1416,11 @@ class XmlTraversal {
         }
 
         private void convertSequence(BXmlSequence xmlSequence, Type type, XmlAnalyzerData analyzerData) {
-            List<BXml> newSequence = filterEmptyValuesOrCommentOrPi(xmlSequence.getChildrenList());
+            convertSequence(mergeAdjacentText(xmlSequence.getChildrenList()), type, analyzerData);
+        }
+
+        private void convertSequence(List<BXml> sequence, Type type, XmlAnalyzerData analyzerData) {
+            List<BXml> newSequence = filterEmptyValuesOrCommentOrPi(sequence);
 
             if (newSequence.isEmpty()) {
                 if (type.getTag() == TypeTags.RECORD_TYPE_TAG) {
@@ -1447,6 +1450,66 @@ class XmlTraversal {
                     (BMap<BString, Object>) convertHeterogeneousSequence(newSequence, type, analyzerData);
         }
 
+        // The tree keeps a CDATA section as a text item of its own, so adjacent text is one value.
+        private static List<BXml> mergeAdjacentText(List<BXml> sequence) {
+            List<BXml> merged = new ArrayList<>(sequence.size());
+            int runStart = 0;
+            for (int i = 0; i <= sequence.size(); i++) {
+                if (i < sequence.size() && sequence.get(i).getNodeType() == XmlNodeType.TEXT) {
+                    continue;
+                }
+                if (i - runStart == 1) {
+                    merged.add(sequence.get(runStart));
+                } else if (i - runStart > 1) {
+                    List<String> pieces = new ArrayList<>(i - runStart);
+                    sequence.subList(runStart, i).forEach(textItem -> pieces.add(textItem.getTextValue()));
+                    merged.add(ValueCreator.createXmlText(DataUtils.joinTextPieces(pieces)));
+                }
+                if (i < sequence.size()) {
+                    merged.add(sequence.get(i));
+                }
+                runStart = i + 1;
+            }
+            return merged;
+        }
+
+        // As in parseString, child elements are dropped and, like comments, split the text.
+        private List<BXml> getTextContent(BXmlItem xmlItem, String fieldName, Type fieldType,
+                                          XmlAnalyzerData analyzerData) {
+            if (!analyzerData.allowDataProjection && hasChildElements(xmlItem)) {
+                throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, fieldType);
+            }
+            return getTextContent(xmlItem);
+        }
+
+        // The text of a rest element drops its child elements even without data projection.
+        private List<BXml> getTextContent(BXmlItem xmlItem) {
+            List<BXml> content = new ArrayList<>();
+            for (BXml child : mergeAdjacentText(xmlItem.getChildrenSeq().getChildrenList())) {
+                if (child.getNodeType() != XmlNodeType.ELEMENT) {
+                    content.add(child);
+                }
+            }
+            return content;
+        }
+
+        // Members that keep the child elements go before those that would drop them.
+        private List<Type> getMembersInMatchOrder(BXmlItem xmlItem, UnionType unionType) {
+            List<Type> memberTypes = unionType.getMemberTypes();
+            if (!hasChildElements(xmlItem)) {
+                return memberTypes;
+            }
+            List<Type> orderedTypes = new ArrayList<>(memberTypes.size());
+            memberTypes.stream().filter(type -> canHoldChildElements(TypeUtils.getReferredType(type)))
+                    .forEach(orderedTypes::add);
+            // As for a union field, a member that drops the child elements needs text of the element to read.
+            if (orderedTypes.isEmpty() || hasText(xmlItem)) {
+                memberTypes.stream().filter(type -> !canHoldChildElements(TypeUtils.getReferredType(type)))
+                        .forEach(orderedTypes::add);
+            }
+            return orderedTypes;
+        }
+
         private Object convertHeterogeneousSequence(List<BXml> sequence, Type type, XmlAnalyzerData analyzerData) {
             if (isAllChildrenText(sequence)) {
                 return handleCommentInMiddleOfText(sequence, type, analyzerData);
@@ -1470,10 +1533,10 @@ class XmlTraversal {
         }
 
         private Object handleCommentInMiddleOfText(List<BXml> sequence, Type type, XmlAnalyzerData analyzerData) {
-            if (!DataUtils.isStringValueAssignable(type.getTag())) {
+            if (!DataUtils.canHoldString(DataUtils.getArrayMemberOrType(type))) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_TYPE, type, PredefinedTypes.TYPE_STRING);
             }
-            convertXml(Concat.concat(sequence.toArray()), TypeTags.STRING_TAG, analyzerData);
+            convertXml(Concat.concat(sequence.toArray()), TypeTags.STRING_TAG, analyzerData, true);
             return analyzerData.currentNode;
         }
 
