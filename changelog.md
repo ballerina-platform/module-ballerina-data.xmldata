@@ -44,6 +44,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#8457] Mark the package as GraalVM compatible](https://github.com/ballerina-platform/ballerina-library/issues/8457)
 - [[#7781] Fix the compiler plugin missing `parseString`, `parseBytes`, `parseStream`, `parseAsType` and `transform` calls outside a top-level variable declaration](https://github.com/ballerina-platform/ballerina-library/issues/7781)
 - [[#7781] Fix the compiler plugin reporting `invalid type: expected a record type` for parse targets that the type checker accepts, such as a union with a `map` member or a nested union alias, and validate the records of a `map` member](https://github.com/ballerina-platform/ballerina-library/issues/7781)
+- [[#10048] Fix `parseString` naming the record as `null` in errors after an `anydata`, `json` or map field](https://github.com/ballerina-platform/ballerina-library/issues/10048)
 
 ### Changed
 - [[#9506] Return an error naming the attribute when the value of a required `@xmldata:Attribute` field does not convert to its type, instead of setting the field to a filler value. As before, a value that does not convert leaves an optional attribute field out, keeps a default value, and gives `()` for a nilable attribute field](https://github.com/ballerina-platform/ballerina-library/issues/9506)
