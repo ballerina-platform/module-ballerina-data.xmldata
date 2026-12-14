@@ -43,6 +43,7 @@ import io.ballerina.runtime.api.types.UnionType;
 import io.ballerina.runtime.api.types.XmlNodeType;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
+import io.ballerina.runtime.api.utils.ValueUtils;
 import io.ballerina.runtime.api.values.BArray;
 import io.ballerina.runtime.api.values.BError;
 import io.ballerina.runtime.api.values.BMap;
@@ -234,6 +235,25 @@ class XmlTraversal {
             return analyzerData.currentNode;
         }
 
+        // A declared field that is neither required nor optional has a default value, which it keeps, as in
+        // parseString. Fields created for rest elements have neither flag and are not declared.
+        private static boolean hasDefaultValue(Field field, XmlAnalyzerData analyzerData) {
+            return analyzerData.rootRecord != null
+                    && analyzerData.rootRecord.getFields().get(field.getFieldName()) == field
+                    && !SymbolFlags.isFlagOn(field.getFlags(), SymbolFlags.REQUIRED);
+        }
+
+        private static Object convertText(BXml xml, Type type) {
+            if (TypeUtils.getReferredType(type).getTag() == TypeTags.XML_TAG) {
+                Object result = ValueUtils.convert(DataUtils.createXmlText(xml.getTextValue()), type);
+                if (result instanceof BError error) {
+                    throw error;
+                }
+                return result;
+            }
+            return DataUtils.convertStringToExpType(StringUtils.fromString(xml.getTextValue()), type);
+        }
+
         @SuppressWarnings("unchecked")
         private void convertXml(BXml xml, int typeTag, XmlAnalyzerData analyzerData) {
             Field currentField = analyzerData.currentField;
@@ -322,24 +342,53 @@ class XmlTraversal {
 
         private Object convertXmlValue(BXml xml, boolean isText, Type type) {
             if (isText) {
-                return DataUtils.convertStringToExpType(StringUtils.fromString(xml.toString()), type);
+                return convertText(xml, type);
             }
-            if (DataUtils.isXmlTextType(type) && xml.getNodeType() == XmlNodeType.ELEMENT) {
+            if (xml.getNodeType() == XmlNodeType.ELEMENT && !canHoldXml(type, xml) && hasXmlTextMember(type)) {
                 return getElementText((BXmlItem) xml, type);
             }
-            if (!canHoldXml(type)) {
+            if (!canHoldXml(type, xml)) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.CANNOT_CONVERT_TO_EXPECTED_TYPE,
                         PredefinedTypes.TYPE_XML.getName(), xml, type);
             }
             return xml.copy(new HashMap<>());
         }
 
-        private boolean canHoldXml(Type type) {
-            Type referredType = TypeUtils.getReferredType(type);
-            if (referredType.getTag() == TypeTags.ARRAY_TAG) {
-                referredType = TypeUtils.getReferredType(((ArrayType) referredType).getElementType());
+        private static boolean hasXmlTextMember(Type type) {
+            return isXmlTextMember(elementTypeOf(type));
+        }
+
+        private static boolean isXmlTextMember(Type type) {
+            if (type.getTag() == TypeTags.UNION_TAG) {
+                return ((UnionType) type).getMemberTypes().stream()
+                        .anyMatch(member -> isXmlTextMember(TypeUtils.getReferredType(member)));
             }
-            return TypeTags.isXMLTypeTag(referredType.getTag()) || referredType.getTag() == TypeTags.ANYDATA_TAG;
+            return type.getTag() == TypeTags.XML_TEXT_TAG;
+        }
+
+        private static boolean canHoldXml(Type type, BXml xml) {
+            return holdsXml(elementTypeOf(type), xml);
+        }
+
+        // The type of a value of a field, or of a member of an array field.
+        private static Type elementTypeOf(Type type) {
+            Type referredType = TypeUtils.getReferredType(type);
+            return referredType.getTag() == TypeTags.ARRAY_TAG
+                    ? TypeUtils.getReferredType(((ArrayType) referredType).getElementType()) : referredType;
+        }
+
+        private static boolean holdsXml(Type type, BXml xml) {
+            if (type.getTag() == TypeTags.UNION_TAG) {
+                return ((UnionType) type).getMemberTypes().stream()
+                        .anyMatch(member -> holdsXml(TypeUtils.getReferredType(member), xml));
+            }
+            return switch (type.getTag()) {
+                case TypeTags.ANYDATA_TAG, TypeTags.XML_TAG, TypeTags.XML_ELEMENT_TAG -> true;
+                // Only xml and xml:Element hold an element.
+                case TypeTags.XML_COMMENT_TAG, TypeTags.XML_PI_TAG, TypeTags.XML_TEXT_TAG ->
+                        xml.getNodeType() != XmlNodeType.ELEMENT;
+                default -> false;
+            };
         }
 
         // An xml:Text value can hold the text of an element, but not its child elements.
@@ -354,7 +403,7 @@ class XmlTraversal {
                     text.append(child.getTextValue());
                 }
             }
-            return ValueCreator.createXmlText(text.toString());
+            return DataUtils.createXmlText(text.toString());
         }
 
         @SuppressWarnings("unchecked")
@@ -919,7 +968,11 @@ class XmlTraversal {
                     continue;
                 }
                 try {
-                    convertToArrayMemberType(xmlItem, fieldName, fieldType, memberType, mapValue, analyzerData);
+                    if (TypeTags.isXMLTypeTag(memberType.getTag())) {
+                        convertToXmlArrayMember(xmlItem, fieldName, memberType, mapValue, analyzerData);
+                    } else {
+                        convertToArrayMemberType(xmlItem, fieldName, fieldType, memberType, mapValue, analyzerData);
+                    }
                     return;
                 } catch (Exception ex) {
                     analyzerData.resetFrom(clonedAnalyzerData);
@@ -927,6 +980,18 @@ class XmlTraversal {
                 }
             }
             throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE, fieldName, fieldType);
+        }
+
+        // The array type would admit any of its members, so the element is converted to the member being tried.
+        private void convertToXmlArrayMember(BXmlItem xmlItem, String fieldName, Type memberType,
+                                             BMap<BString, Object> mapValue, XmlAnalyzerData analyzerData) {
+            BArray array = (BArray) mapValue.get(StringUtils.fromString(fieldName));
+            if (DataUtils.isPastClosedArraySize(array.getType(), fieldName, analyzerData)) {
+                DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(analyzerData.allowDataProjection);
+                return;
+            }
+            Object value = convertXmlValue(xmlItem, false, memberType);
+            array.add(analyzerData.arrayIndexes.peek().get(fieldName), value);
         }
 
         private void convertToRecordType(BXmlItem xmlItem, Type currentFieldType, String fieldName,
@@ -1409,8 +1474,9 @@ class XmlTraversal {
                     }
                 } else {
                     Field currentField = analyzerData.currentField;
-                    if (currentField != null && DataUtils.isNonNilablePrimitive(type.getTag())
-                            && !SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.OPTIONAL)) {
+                    if (currentField != null && DataUtils.isNonNilableScalar(type)
+                            && !SymbolFlags.isFlagOn(currentField.getFlags(), SymbolFlags.OPTIONAL)
+                            && !hasDefaultValue(currentField, analyzerData)) {
                         throw DiagnosticLog.error(DiagnosticErrorCode.FIELD_CANNOT_CAST_INTO_TYPE,
                                 currentField.getFieldName(), currentField.getFieldType());
                     }

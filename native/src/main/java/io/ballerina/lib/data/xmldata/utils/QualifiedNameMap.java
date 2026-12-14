@@ -69,7 +69,9 @@ public class QualifiedNameMap<V> {
     }
 
     public void put(QualifiedName qName, V value) {
-        members.put(qName, value);
+        if (members.put(qName, value) != null) {
+            return;
+        }
         String localName = qName.getLocalPart();
         if (stringToQNameMap.containsKey(localName)) {
             stringToQNameMap.get(localName).add(qName);
