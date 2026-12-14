@@ -18,6 +18,7 @@
 
 package io.ballerina.lib.data.xmldata;
 
+import io.ballerina.lib.data.xmldata.utils.DataUtils;
 import io.ballerina.lib.data.xmldata.utils.DiagnosticErrorCode;
 import io.ballerina.lib.data.xmldata.utils.DiagnosticLog;
 import io.ballerina.runtime.api.creators.TypeCreator;
@@ -34,7 +35,6 @@ import io.ballerina.runtime.api.values.BDecimal;
 import io.ballerina.runtime.api.values.BError;
 import io.ballerina.runtime.api.values.BString;
 import io.ballerina.runtime.api.values.BTypedesc;
-import org.ballerinalang.langlib.xml.CreateText;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -115,7 +115,7 @@ public class FromString {
                 case TypeTags.FINITE_TYPE_TAG:
                     return stringToFiniteType(value, (FiniteType) expType);
                 case TypeTags.XML_TEXT_TAG:
-                    return CreateText.createText(string);
+                    return DataUtils.createXmlText(value);
                 default:
                     return returnError(value, expType.toString());
             }

@@ -591,7 +591,7 @@ class XmlParser {
                 return convertStringToRestExpType(value, TypeUtils.getReferredType(expType));
             }
             case TypeTags.XML_TEXT_TAG -> {
-                return ValueCreator.createXmlText(value.getValue());
+                return DataUtils.createXmlText(value.getValue());
             }
         }
         throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_REST_TYPE, expType.getName());

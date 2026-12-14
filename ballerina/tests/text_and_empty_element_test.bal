@@ -673,3 +673,27 @@ function testArrayOfXmlUnion() returns error? {
     check assertBothXml("<R><n><a/></n></R>", TextOrXmlArray, {n: [xml `<n><a/></n>`]});
     check assertBothXml("<R><n><a/></n></R>", PiOrElementArray, {n: [xml `<n><a/></n>`]});
 }
+
+type XmlTextField record {
+    xml:Text n;
+};
+
+type XmlTextArrayField record {
+    xml:Text[] n;
+};
+
+type XmlTextRest record {|
+    xml:Text...;
+|};
+
+// The text of an element is decoded once, so an escaped entity reference stays literal in an xml:Text value.
+@test:Config {groups: ["textAndEmpty"]}
+function testXmlTextKeepsEscapedEntityLiteral() returns error? {
+    string input = "<R><n>&amp;lt;</n></R>";
+    xml:Text text = <xml:Text>xml `&amp;lt;`;
+    test:assertEquals(text.data(), "&lt;");
+    check assertBothXml(input, XmlTextField, {n: text});
+    check assertBothXml(input, XmlTextArrayField, {n: [text]});
+    check assertBothXml(input, XmlTextRest, {n: text});
+    check assertBothXml(input, TextOrCommentArray, {n: [text]});
+}

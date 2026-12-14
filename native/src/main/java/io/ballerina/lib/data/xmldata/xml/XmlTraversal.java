@@ -403,7 +403,7 @@ class XmlTraversal {
                     text.append(child.getTextValue());
                 }
             }
-            return ValueCreator.createXmlText(text.toString());
+            return DataUtils.createXmlText(text.toString());
         }
 
         @SuppressWarnings("unchecked")
