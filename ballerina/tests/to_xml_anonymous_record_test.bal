@@ -303,3 +303,79 @@ function testAttributeOnlyRecordWithFieldNamedLikeTheAttribute() returns error? 
     record {| @Attribute string id?; string...; |} rest = {"attribute_foo": "x"};
     test:assertEquals(check toXml(rest), xml `<root foo="x"/>`);
 }
+
+type AnonNamedAttributeThenField record {|
+    @Attribute
+    string id;
+    string attribute_id?;
+|};
+
+type AnonNamedFieldThenAttribute record {|
+    string attribute_id?;
+    @Attribute
+    string id;
+|};
+
+type AnonNamedTwoAttributesWithOneName record {|
+    @Attribute
+    string id;
+    @Attribute
+    @Name {value: "id"}
+    string other;
+|};
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testFieldsGivingTheSameAttribute() returns error? {
+    string message = "more than one field gives the attribute 'id'";
+    AnonNamedAttributeThenField namedAttributeFirst = {id: "1", attribute_id: "z"};
+    assertToXmlError(namedAttributeFirst, message);
+    AnonNamedFieldThenAttribute namedFieldFirst = {attribute_id: "z", id: "1"};
+    assertToXmlError(namedFieldFirst, message);
+    AnonNamedTwoAttributesWithOneName namedTwoAttributes = {id: "1", other: "2"};
+    assertToXmlError(namedTwoAttributes, message);
+    record {| @Attribute string id; string attribute_id?; |} anonAttributeFirst = {id: "1", attribute_id: "z"};
+    assertToXmlError(anonAttributeFirst, message);
+    record {| string attribute_id?; @Attribute string id; |} anonFieldFirst = {attribute_id: "z", id: "1"};
+    assertToXmlError(anonFieldFirst, message);
+    record {| @Attribute string id; string...; |} anonRestKey = {id: "1", "attribute_id": "z"};
+    assertToXmlError(anonRestKey, message);
+    record {| @Attribute string id; @Namespace {uri: "http://x"} string attribute_id; |} namespacedField =
+        {id: "1", attribute_id: "z"};
+    assertToXmlError(namespacedField, message);
+    record {| @Attribute string id; @Name {value: "attribute_id"} record {| int b; |} r; |} recordField =
+        {id: "1", r: {b: 1}};
+    assertToXmlError(recordField, message);
+    record {| string attribute_id?; @Attribute string[] id; |} arrayAttribute = {attribute_id: "z", id: ["1"]};
+    assertToXmlError(arrayAttribute, message);
+    record {| @Attribute @Namespace {uri: "http://x"} string id; @Attribute @Namespace {uri: "http://x"} string b; |}
+        sameNamespace = {id: "1", b: "2"};
+    test:assertEquals(check toXml(sameNamespace), xml `<root xmlns="http://x" id="1" b="2"/>`);
+    string textFieldMessage = "more than one field gives the attribute 'id'";
+    record {| @Attribute string id; @Attribute @Name {value: "id"} string name; |} textFieldName = {id: "1", name: "2"};
+    xml|Error textFieldResult = toXml(textFieldName, {textFieldName: "name"});
+    test:assertTrue(textFieldResult is Error && textFieldResult.message() == textFieldMessage);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testFieldsGivingTheSameElementKeepTheLaterValue() returns error? {
+    record {| @Name {value: "x"} string a; string x; |} renamedFirst = {a: "A", x: "X"};
+    test:assertEquals(check toXml(renamedFirst), xml `<root><x>X</x></root>`);
+    record {| string x; @Name {value: "x"} string a; |} renamedLast = {x: "X", a: "A"};
+    test:assertEquals(check toXml(renamedLast), xml `<root><x>A</x></root>`);
+    record {| @Name {value: "b"} string a; @Name {value: "c"} string b; |} swapped = {a: "A", b: "B"};
+    test:assertEquals(check toXml(swapped), xml `<root><b>A</b><c>B</c></root>`);
+    record {| @Name {value: "id"} string a; @Attribute string id; |} elementAndAttribute = {a: "A", id: "1"};
+    test:assertEquals(check toXml(elementAndAttribute), xml `<root id="1"><id>A</id></root>`);
+    record {| @Name {value: "id"} map<string> a; @Attribute string id; |} mapAndAttribute = {a: {f: "F"}, id: "1"};
+    test:assertEquals(check toXml(mapAndAttribute), xml `<root id="1"><id><f>F</f></id></root>`);
+    record {| @Namespace {uri: "http://x", prefix: "p"} string x; |} namespaced = {x: "X"};
+    test:assertEquals(check toXml(namespaced), xml `<p:x xmlns:p="http://x">X</p:x>`);
+}
+
+function assertToXmlError(map<anydata> value, string message) {
+    xml|Error result = toXml(value);
+    if result is xml {
+        test:assertFail(string `Expected an error, found ${result.toString()}`);
+    }
+    test:assertEquals(result.message(), message);
+}

@@ -707,6 +707,15 @@ public class DataUtils {
 
     public static Object getModifiedRecord(BMap<BString, Object> input, BString textFieldName, BTypedesc type,
                                            boolean isXmlValueMap) {
+        try {
+            return processRecordForXml(input, textFieldName, type, isXmlValueMap);
+        } catch (BError e) {
+            return DiagnosticLog.toXmlError(e);
+        }
+    }
+
+    private static Object processRecordForXml(BMap<BString, Object> input, BString textFieldName, BTypedesc type,
+                                              boolean isXmlValueMap) {
         Type describingType = type.getDescribingType();
         Type referredType = TypeUtils.getReferredType(describingType);
         String contentFieldName = textFieldName.getValue();
@@ -923,6 +932,7 @@ public class DataUtils {
                 processRecordField(fields.get(key).getFieldType(), mergedAnnotations, recordValue, entry, key, value,
                         contentFieldName);
             } else {
+                checkAttributeNotWritten(recordValue, entry.getKey());
                 recordValue.put(StringUtils.fromString(key), value);
             }
         }
@@ -1077,6 +1087,7 @@ public class DataUtils {
         if (!annotationRecord.isEmpty()) {
             subRecordValue.put(annotationRecord.getKeys()[0], annotationRecord.get(annotationRecord.getKeys()[0]));
         }
+        checkAttributeNotWritten(recordValue, StringUtils.fromString(key));
         recordValue.put(StringUtils.fromString(key), subRecordValue);
     }
 
@@ -1185,6 +1196,7 @@ public class DataUtils {
         } else {
             key = getElementName(annotation, key);
         }
+        checkAttributeNotWritten(record, StringUtils.fromString(key));
         record.put(StringUtils.fromString(key), subRecord);
 
         if (!parentRecordAnnotations.isEmpty()) {
@@ -1203,7 +1215,9 @@ public class DataUtils {
                 + (localPart.getValue().replaceAll(Constants.RECORD_FIELD_NAME_ESCAPE_CHAR_REGEX, "\\\\$0")));
         BMap<BString, Object> currentValue;
         BString prevKey = key;
-        if (record.containsKey(key)) {
+        // A namespaced field's element holds its namespace declarations before its value is added as the text. An
+        // attribute has no such element.
+        if (record.get(key) instanceof BMap && !isAttributeField(annotationKey, annotations)) {
             currentValue = (BMap<BString, Object>) record.get(key);
             prevKey = key;
             key = StringUtils.fromString(contentFieldName);
@@ -1220,13 +1234,30 @@ public class DataUtils {
             if (key.getValue().equals(contentFieldName)) {
                 currentValue.put(formattedContentFieldName, value);
                 if (!keyName.equals(prevKeyValue)) {
+                    checkAttributeNotWritten(record, formattedKeyName);
                     record.put(formattedKeyName, record.remove(prevKey));
                 }
             } else {
+                checkAttributeNotWritten(currentValue, formattedKeyName);
                 currentValue.put(formattedKeyName, value);
             }
         } else {
+            checkAttributeNotWritten(currentValue, key);
             currentValue.put(key, value);
+        }
+    }
+
+    // Namespace declarations are not checked, as fields with the same namespace each declare it.
+    private static boolean isNamespaceDeclaration(String attributeKey) {
+        String name = attributeKey.substring(ATTRIBUTE_PREFIX.length());
+        return name.equals("xmlns") || name.startsWith("xmlns:");
+    }
+
+    private static void checkAttributeNotWritten(BMap<BString, Object> record, BString key) {
+        String name = key.getValue();
+        if (name.startsWith(ATTRIBUTE_PREFIX) && !isNamespaceDeclaration(name) && record.containsKey(key)) {
+            throw DiagnosticLog.createXmlError("more than one field gives the attribute '"
+                    + name.substring(ATTRIBUTE_PREFIX.length()) + "'");
         }
     }
 
@@ -1297,7 +1328,9 @@ public class DataUtils {
         // A record type's @Name renames only the members, as the field name finds the field's type.
         boolean sameName = !isUnionArray && !isRenamed(firstName, keyName)
                 && memberNames.stream().allMatch(name -> name == null || name.equals(firstName));
-        record.put(StringUtils.fromString(sameName ? firstName : keyName), ValueCreator.createArrayValue(
+        BString arrayKey = StringUtils.fromString(sameName ? firstName : keyName);
+        checkAttributeNotWritten(record, arrayKey);
+        record.put(arrayKey, ValueCreator.createArrayValue(
                 members.toArray(), TypeCreator.createArrayType(Constants.JSON_ARRAY_TYPE)));
         if (!annotationRecord.isEmpty()) {
             record.put(annotationRecord.getKeys()[0],
@@ -1523,6 +1556,7 @@ public class DataUtils {
         } else {
             BMap<BString, Object> nextMapValue = ValueCreator.createMapValue(Constants.JSON_MAP_TYPE);
             key = addAttributeToRecord(prefix, uri, key, nextMapValue);
+            checkAttributeNotWritten(subRecord, StringUtils.fromString(key));
             subRecord.put(StringUtils.fromString(key), nextMapValue);
         }
         return qName;
