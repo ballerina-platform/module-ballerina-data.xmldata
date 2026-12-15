@@ -1508,7 +1508,7 @@ class XmlTraversal {
                 } else if (i - runStart > 1) {
                     List<String> pieces = new ArrayList<>(i - runStart);
                     sequence.subList(runStart, i).forEach(textItem -> pieces.add(textItem.getTextValue()));
-                    merged.add(ValueCreator.createXmlText(DataUtils.joinTextPieces(pieces)));
+                    merged.add(DataUtils.createXmlText(DataUtils.joinTextPieces(pieces)));
                 }
                 if (i < sequence.size()) {
                     merged.add(sequence.get(i));

@@ -57,6 +57,16 @@ function testCdataWithMarkupCharacters() returns error? {
 }
 
 @test:Config {groups: ["cdata"]}
+function testTextJoinedWithCdataKeepsEntityReferencesLiteral() returns error? {
+    foreach [string, string] [input, text] in [["&amp;lt;<![CDATA[x]]>", "&lt;x"], ["x<![CDATA[&lt;]]>", "x&lt;"],
+            ["&amp;amp;<![CDATA[&gt;]]>&lt;", "&amp;&gt;<"]] {
+        check assertBothParsers("<R><description>" + input + "</description></R>", DescriptionText,
+                {description: text});
+        check assertBothParsers("<R><s>" + input + "</s></R>", SplitTextStrings, {s: [text]});
+    }
+}
+
+@test:Config {groups: ["cdata"]}
 function testCommentSplitTextOfArrayMembers() returns error? {
     check assertBothParsers("<R><s>a<!--c-->b</s><s>c</s></R>", SplitTextStrings, {s: ["ab", "c"]});
     check assertBothParsers("<R><n>5<!--c-->6</n></R>", SplitTextInts,
