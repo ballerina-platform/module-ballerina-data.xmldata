@@ -90,8 +90,8 @@ public class DataUtils {
     private static final String VALUE = "value";
     // Owns the map types that carry the element name of an array member from toXml's record processing to ToXmlUtils.
     private static final Module ARRAY_MEMBER_MODULE = new Module("ballerina", "data.xmldata.arrayMember", "0");
-    private static final MapType ATTRIBUTE_ONLY_RECORD_TYPE = TypeCreator.createMapType("attributeOnly",
-            PredefinedTypes.TYPE_JSON, new Module("ballerina", "data.xmldata.attributeOnly", "0"));
+    private static final MapType ROOT_RECORD_TYPE = TypeCreator.createMapType("rootRecord",
+            PredefinedTypes.TYPE_JSON, new Module("ballerina", "data.xmldata.rootRecord", "0"));
 
     @SuppressWarnings("unchecked")
     public static QualifiedName validateAndGetXmlNameFromRecordAnnotation(RecordType recordType, String recordName,
@@ -755,7 +755,7 @@ public class DataUtils {
             // An anonymous record has no name for the root element, so only its fields are processed. Values
             // the fields leave as they are, such as tables, are converted as before.
             BArray jsonArray = ValueCreator.createArrayValue(PredefinedTypes.TYPE_JSON_ARRAY);
-            jsonArray.append(markIfAttributeOnly(input, (RecordType) impliedType,
+            jsonArray.append(processAnonymousRecordFields(input, (RecordType) impliedType, contentFieldName,
                     (BMap<BString, Object>) convertToJson(addFields(input, impliedType, contentFieldName))));
             jsonArray.append(null);
             return jsonArray;
@@ -774,13 +774,40 @@ public class DataUtils {
                 || recordType.getFields().containsKey(key.getValue()) && input.get(key) != null) {
             return fields;
         }
-        BMap<BString, Object> attributeOnly = ValueCreator.createMapValue(ATTRIBUTE_ONLY_RECORD_TYPE);
-        attributeOnly.put(key, fields.get(key));
-        return attributeOnly;
+        return asRootRecord(fields);
     }
 
-    public static boolean isAttributeOnlyRecord(Object node) {
-        return node instanceof BMap<?, ?> mapNode && mapNode.getType() == ATTRIBUTE_ONLY_RECORD_TYPE;
+    // Whether the root element is `root` is decided from the fields in the input, nil ones included, as before nil
+    // fields were dropped.
+    private static BMap<BString, Object> processAnonymousRecordFields(BMap<BString, Object> input,
+                                                                      RecordType recordType, String contentFieldName,
+                                                                      BMap<BString, Object> fields) {
+        if (hasAttributeField(recordType) || input.size() > 1) {
+            return asRootRecord(fields);
+        }
+        if (fields.isEmpty() && input.size() == 1 && input.values().iterator().next() == null) {
+            addEmptyElement(input.getKeys()[0], contentFieldName, fields);
+        }
+        return fields;
+    }
+
+    // A lone nil field is still written as an empty element named after the field, as before nil fields were dropped.
+    private static void addEmptyElement(BString key, String contentFieldName, BMap<BString, Object> fields) {
+        if (!key.getValue().equals(contentFieldName)) {
+            fields.put(key, null);
+        }
+    }
+
+    private static BMap<BString, Object> asRootRecord(BMap<BString, Object> fields) {
+        BMap<BString, Object> rootRecord = ValueCreator.createMapValue(ROOT_RECORD_TYPE);
+        for (Map.Entry<BString, Object> entry : fields.entrySet()) {
+            rootRecord.put(entry.getKey(), entry.getValue());
+        }
+        return rootRecord;
+    }
+
+    public static boolean isRootRecord(Object node) {
+        return node instanceof BMap<?, ?> mapNode && mapNode.getType() == ROOT_RECORD_TYPE;
     }
 
     // JsonUtils.convertToJson copies maps as map<json>, which drops the element names of array members.

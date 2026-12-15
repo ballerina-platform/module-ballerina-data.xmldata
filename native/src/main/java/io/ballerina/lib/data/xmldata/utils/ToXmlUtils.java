@@ -69,7 +69,7 @@ public class ToXmlUtils {
             BString rootTagBstring =
                     StringUtils.fromString(rootTag == null ? Constants.EMPTY_STRING : rootTag.toString());
 
-            if (!isSingleRecordMember(jsonValue) || DataUtils.isAttributeOnlyRecord(jsonValue)) {
+            if (!isSingleRecordMember(jsonValue) || DataUtils.isRootRecord(jsonValue)) {
                 addNamespaces(allNamespaces, getNamespacesMap(jsonValue, options, getEmptyStringMap()));
                 return getElementFromRecordMember(
                         rootTag == null ? StringUtils.fromString(Constants.ROOT) : rootTagBstring,

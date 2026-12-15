@@ -103,14 +103,67 @@ function testAttributeOnlyNamedRecord() returns error? {
     test:assertEquals(check toXml(value), xml `<AnonNamedAttributeOnly id="1"/>`);
 }
 
+type AnonNamedNilable record {|
+    string? n;
+    string q;
+|};
+
+type AnonNamedLoneNilable record {|
+    string? n;
+|};
+
+type AnonNamedNilableAttribute record {|
+    @Attribute
+    string? id;
+    string q;
+|};
+
 @test:Config {groups: ["toXmlAnonymous"]}
-function testAnonymousRecordDropsNilFieldsLikeANamedRecord() returns error? {
+function testAnonymousRecordRootDoesNotDependOnNilFields() returns error? {
     record {| string? n; string q; |} nil = {n: (), q: "Q"};
-    test:assertEquals(check toXml(nil), xml `<q>Q</q>`);
+    test:assertEquals(check toXml(nil), xml `<root><q>Q</q></root>`);
+    record {| string? n; string q; |} notNil = {n: "N", q: "Q"};
+    test:assertEquals(check toXml(notNil), xml `<root><n>N</n><q>Q</q></root>`);
+    record {| string? n; |} loneNil = {n: ()};
+    test:assertEquals(check toXml(loneNil), xml `<n/>`);
+    record {| @Name {value: "m"} string? n; |} renamedLoneNil = {n: ()};
+    test:assertEquals(check toXml(renamedLoneNil), xml `<n/>`);
+    record {| @Attribute string? id; string q; |} nilAttribute = {id: (), q: "Q"};
+    test:assertEquals(check toXml(nilAttribute), xml `<root><q>Q</q></root>`);
+    record {| @Attribute string? id; string q; |} attribute = {id: "1", q: "Q"};
+    test:assertEquals(check toXml(attribute), xml `<root id="1"><q>Q</q></root>`);
+    record {| @Attribute string? id; |} loneNilAttribute = {id: ()};
+    test:assertEquals(check toXml(loneNilAttribute), xml `<root/>`);
+    record {| @Attribute string id?; string? n; |} loneNilWithAttributeField = {n: ()};
+    test:assertEquals(check toXml(loneNilWithAttributeField), xml `<root/>`);
+    record {| string? n?; string q; |} absentOptional = {q: "Q"};
+    test:assertEquals(check toXml(absentOptional), xml `<q>Q</q>`);
     record {| record {| string? n; string q; |} inner; |} nestedNil = {inner: {n: (), q: "Q"}};
     test:assertEquals(check toXml(nestedNil), xml `<inner><q>Q</q></inner>`);
-    record {| @Attribute string? id; string q; |} nilAttribute = {id: (), q: "Q"};
-    test:assertEquals(check toXml(nilAttribute), xml `<q>Q</q>`);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testLoneNilFieldIsAnEmptyElementNamedAfterTheField() returns error? {
+    record {| @Namespace {uri: "http://x", prefix: "p"} string? n; |} namespaced = {n: ()};
+    test:assertEquals(check toXml(namespaced), xml `<n/>`);
+    record {| xml? x; |} xmlField = {x: ()};
+    test:assertEquals(check toXml(xmlField), xml `<x/>`);
+    record {| string? \#content; |} text = {\#content: ()};
+    test:assertEquals(check toXml(text), xml ``);
+}
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testNamedRecordDropsNilFields() returns error? {
+    AnonNamedNilable nil = {n: (), q: "Q"};
+    test:assertEquals(check toXml(nil), xml `<AnonNamedNilable><q>Q</q></AnonNamedNilable>`);
+    AnonNamedNilable notNil = {n: "N", q: "Q"};
+    test:assertEquals(check toXml(notNil), xml `<AnonNamedNilable><n>N</n><q>Q</q></AnonNamedNilable>`);
+    AnonNamedLoneNilable loneNil = {n: ()};
+    test:assertEquals(check toXml(loneNil), xml ``);
+    AnonNamedNilableAttribute nilAttribute = {id: (), q: "Q"};
+    test:assertEquals(check toXml(nilAttribute), xml `<AnonNamedNilableAttribute><q>Q</q></AnonNamedNilableAttribute>`);
+    AnonNamedNilableAttribute attribute = {id: "1", q: "Q"};
+    test:assertEquals(check toXml(attribute), xml `<AnonNamedNilableAttribute id="1"><q>Q</q></AnonNamedNilableAttribute>`);
 }
 
 @test:Config {groups: ["toXmlAnonymous"]}
