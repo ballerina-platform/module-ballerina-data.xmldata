@@ -69,7 +69,7 @@ public class ToXmlUtils {
             BString rootTagBstring =
                     StringUtils.fromString(rootTag == null ? Constants.EMPTY_STRING : rootTag.toString());
 
-            if (!isSingleRecordMember(jsonValue) || isAttributeOnlyRecord(jsonValue, referredType)) {
+            if (!isSingleRecordMember(jsonValue) || DataUtils.isAttributeOnlyRecord(jsonValue)) {
                 addNamespaces(allNamespaces, getNamespacesMap(jsonValue, options, getEmptyStringMap()));
                 return getElementFromRecordMember(
                         rootTag == null ? StringUtils.fromString(Constants.ROOT) : rootTagBstring,
@@ -554,17 +554,6 @@ public class ToXmlUtils {
             }
     }
         return recordType.getName();
-    }
-
-    // An attribute with no element to hold it goes on the root element.
-    private static boolean isAttributeOnlyRecord(Object node, Type type) {
-        if (!(node instanceof BMap<?, ?> mapNode) || mapNode.size() != 1
-                || !(TypeUtils.getImpliedType(type) instanceof RecordType recordType)) {
-            return false;
-        }
-        String key = mapNode.getKeys()[0].toString();
-        return key.startsWith(ATTRIBUTE_PREFIX.getValue()) && !recordType.getFields().containsKey(key)
-                && DataUtils.hasAttributeField(recordType);
     }
 
     public static boolean isSingleRecordMember(Object node) {

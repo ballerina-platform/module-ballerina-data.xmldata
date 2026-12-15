@@ -90,6 +90,8 @@ public class DataUtils {
     private static final String VALUE = "value";
     // Owns the map types that carry the element name of an array member from toXml's record processing to ToXmlUtils.
     private static final Module ARRAY_MEMBER_MODULE = new Module("ballerina", "data.xmldata.arrayMember", "0");
+    private static final MapType ATTRIBUTE_ONLY_RECORD_TYPE = TypeCreator.createMapType("attributeOnly",
+            PredefinedTypes.TYPE_JSON, new Module("ballerina", "data.xmldata.attributeOnly", "0"));
 
     @SuppressWarnings("unchecked")
     public static QualifiedName validateAndGetXmlNameFromRecordAnnotation(RecordType recordType, String recordName,
@@ -743,7 +745,8 @@ public class DataUtils {
             BMap<BString, Object> recordField = addFields(input, describingType, contentFieldName);
             BMap<BString, Object> processedRecord = processParentAnnotation(describingType, recordField);
             BString rootTagName = processedRecord.getKeys()[0];
-            jsonArray.append(processedRecord.get(rootTagName));
+            jsonArray.append(markIfAttributeOnly(input, (RecordType) referredType,
+                    (BMap<BString, Object>) processedRecord.get(rootTagName)));
             jsonArray.append(rootTagName);
             return jsonArray;
         }
@@ -752,11 +755,32 @@ public class DataUtils {
             // An anonymous record has no name for the root element, so only its fields are processed. Values
             // the fields leave as they are, such as tables, are converted as before.
             BArray jsonArray = ValueCreator.createArrayValue(PredefinedTypes.TYPE_JSON_ARRAY);
-            jsonArray.append(convertToJson(addFields(input, impliedType, contentFieldName)));
+            jsonArray.append(markIfAttributeOnly(input, (RecordType) impliedType,
+                    (BMap<BString, Object>) convertToJson(addFields(input, impliedType, contentFieldName))));
             jsonArray.append(null);
             return jsonArray;
         }
         return input;
+    }
+
+    // Only the input tells whether a lone attribute_ key came from an @Attribute field or is a field named like one.
+    private static BMap<BString, Object> markIfAttributeOnly(BMap<BString, Object> input, RecordType recordType,
+                                                             BMap<BString, Object> fields) {
+        if (fields.size() != 1) {
+            return fields;
+        }
+        BString key = fields.getKeys()[0];
+        if (!key.getValue().startsWith(ATTRIBUTE_PREFIX) || !hasAttributeField(recordType)
+                || recordType.getFields().containsKey(key.getValue()) && input.get(key) != null) {
+            return fields;
+        }
+        BMap<BString, Object> attributeOnly = ValueCreator.createMapValue(ATTRIBUTE_ONLY_RECORD_TYPE);
+        attributeOnly.put(key, fields.get(key));
+        return attributeOnly;
+    }
+
+    public static boolean isAttributeOnlyRecord(Object node) {
+        return node instanceof BMap<?, ?> mapNode && mapNode.getType() == ATTRIBUTE_ONLY_RECORD_TYPE;
     }
 
     // JsonUtils.convertToJson copies maps as map<json>, which drops the element names of array members.
@@ -1064,8 +1088,7 @@ public class DataUtils {
         return new QName("", key, "");
     }
 
-    @SuppressWarnings("unchecked")
-    public static boolean hasAttributeField(RecordType recordType) {
+    private static boolean hasAttributeField(RecordType recordType) {
         BMap<BString, Object> annotations = recordType.getAnnotations();
         for (String fieldName : recordType.getFields().keySet()) {
             if (isAttributeField(StringUtils.fromString(Constants.FIELD + fieldName.replaceAll(
@@ -1076,6 +1099,7 @@ public class DataUtils {
         return false;
     }
 
+    @SuppressWarnings("unchecked")
     public static boolean isAttributeField(BString annotationKey, BMap<BString, Object> annotations) {
         if (!annotations.containsKey(annotationKey)) {
             return false;

@@ -180,7 +180,6 @@ function testArrayMembersTakeTheirRecordTypeName() returns error? {
             xml `<AnonNamedWithRenamedArray><First><a>x</a></First><z>Z</z></AnonNamedWithRenamedArray>`);
 }
 
-
 type AnonUnionArrayHolder record {|
     (AnonRenamedFirst|AnonRenamedSecond)[] item;
 |};
@@ -191,4 +190,22 @@ function testArrayMembersInAMapOfRecordArraysTakeTheirRecordTypeName() returns e
     test:assertEquals(check toXml(single), xml `<root><k><First><a>x</a></First><z>Z</z></k></root>`);
     map<AnonUnionArrayHolder[]> union = {k: [{item: [{a: "x"}, {b: 1}]}]};
     test:assertEquals(check toXml(union), xml `<root><k><First><a>x</a></First><Second><b>1</b></Second></k></root>`);
+}
+
+type AnonNamedAttributeWithSameNamedField record {|
+    @Attribute
+    string id;
+    string attribute_id?;
+|};
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testAttributeOnlyRecordWithFieldNamedLikeTheAttribute() returns error? {
+    record {| @Attribute string id; string attribute_id?; |} anon = {id: "1"};
+    test:assertEquals(check toXml(anon), xml `<root id="1"/>`);
+    AnonNamedAttributeWithSameNamedField named = {id: "1"};
+    test:assertEquals(check toXml(named), xml `<AnonNamedAttributeWithSameNamedField id="1"/>`);
+    record {| @Attribute @Name {value: "key"} string id; |} renamed = {id: "1"};
+    test:assertEquals(check toXml(renamed), xml `<root key="1"/>`);
+    record {| @Attribute string id?; string...; |} rest = {"attribute_foo": "x"};
+    test:assertEquals(check toXml(rest), xml `<root foo="x"/>`);
 }
