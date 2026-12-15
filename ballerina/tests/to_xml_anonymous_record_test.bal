@@ -153,3 +153,42 @@ function testAnonymousRecordEdgeValues() returns error? {
     record {| @Attribute string max; |} prefixInName = {max: "1"};
     test:assertEquals(check toXml(prefixInName, {attributePrefix: "a"}), xml `<root max="1"/>`);
 }
+
+@Name {value: "First"}
+type AnonRenamedFirst record {|
+    string a;
+|};
+
+@Name {value: "Second"}
+type AnonRenamedSecond record {|
+    int b;
+|};
+
+type AnonNamedWithRenamedArray record {|
+    AnonRenamedFirst[] item;
+    string z;
+|};
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testArrayMembersTakeTheirRecordTypeName() returns error? {
+    record {| (AnonRenamedFirst|AnonRenamedSecond)[] item; |} union = {item: [{a: "x"}, {b: 1}]};
+    test:assertEquals(check toXml(union), xml `<root><First><a>x</a></First><Second><b>1</b></Second></root>`);
+    record {| AnonRenamedFirst[] item; string z; |} single = {item: [{a: "x"}, {a: "y"}], z: "Z"};
+    test:assertEquals(check toXml(single), xml `<root><First><a>x</a></First><First><a>y</a></First><z>Z</z></root>`);
+    AnonNamedWithRenamedArray named = {item: [{a: "x"}], z: "Z"};
+    test:assertEquals(check toXml(named),
+            xml `<AnonNamedWithRenamedArray><First><a>x</a></First><z>Z</z></AnonNamedWithRenamedArray>`);
+}
+
+
+type AnonUnionArrayHolder record {|
+    (AnonRenamedFirst|AnonRenamedSecond)[] item;
+|};
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testArrayMembersInAMapOfRecordArraysTakeTheirRecordTypeName() returns error? {
+    map<AnonNamedWithRenamedArray[]> single = {k: [{item: [{a: "x"}], z: "Z"}]};
+    test:assertEquals(check toXml(single), xml `<root><k><First><a>x</a></First><z>Z</z></k></root>`);
+    map<AnonUnionArrayHolder[]> union = {k: [{item: [{a: "x"}, {b: 1}]}]};
+    test:assertEquals(check toXml(union), xml `<root><k><First><a>x</a></First><Second><b>1</b></Second></k></root>`);
+}

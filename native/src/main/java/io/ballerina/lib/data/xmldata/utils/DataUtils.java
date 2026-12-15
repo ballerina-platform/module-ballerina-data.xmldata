@@ -713,7 +713,16 @@ public class DataUtils {
             Type constraintType = TypeUtils.getReferredType(((MapType) describingType).getConstrainedType());
             switch (constraintType.getTag()) {
                 case TypeTags.ARRAY_TAG -> {
-                    return processArrayValue(input, (ArrayType) constraintType, contentFieldName);
+                    BMap<BString, Object> arrayValues =
+                            processArrayValue(input, (ArrayType) constraintType, contentFieldName);
+                    if (arrayValues.getType() != Constants.JSON_MAP_TYPE) {
+                        return arrayValues;
+                    }
+                    // Passed on as it is, as toJson would drop the element names the member map types carry.
+                    BArray jsonArray = ValueCreator.createArrayValue(PredefinedTypes.TYPE_JSON_ARRAY);
+                    jsonArray.append(arrayValues);
+                    jsonArray.append(null);
+                    return jsonArray;
                 }
                 case TypeTags.MAP_TAG -> {
                     BMap<BString, Object> jsonMap =
@@ -743,11 +752,33 @@ public class DataUtils {
             // An anonymous record has no name for the root element, so only its fields are processed. Values
             // the fields leave as they are, such as tables, are converted as before.
             BArray jsonArray = ValueCreator.createArrayValue(PredefinedTypes.TYPE_JSON_ARRAY);
-            jsonArray.append(JsonUtils.convertToJson(addFields(input, impliedType, contentFieldName)));
+            jsonArray.append(convertToJson(addFields(input, impliedType, contentFieldName)));
             jsonArray.append(null);
             return jsonArray;
         }
         return input;
+    }
+
+    // JsonUtils.convertToJson copies maps as map<json>, which drops the element names of array members.
+    @SuppressWarnings("unchecked")
+    private static Object convertToJson(Object value) {
+        if (value instanceof BMap<?, ?> mapValue && (mapValue.getType() == Constants.JSON_MAP_TYPE
+                || getArrayMemberElementName(mapValue) != null)) {
+            BMap<BString, Object> jsonMap = ValueCreator.createMapValue((MapType) mapValue.getType());
+            for (Map.Entry<BString, Object> entry : ((BMap<BString, Object>) mapValue).entrySet()) {
+                jsonMap.put(entry.getKey(), convertToJson(entry.getValue()));
+            }
+            return jsonMap;
+        }
+        if (value instanceof BArray arrayValue && arrayValue.getType() instanceof ArrayType arrayType
+                && arrayType.getElementType() == Constants.JSON_ARRAY_TYPE) {
+            Object[] members = new Object[arrayValue.size()];
+            for (int i = 0; i < members.length; i++) {
+                members[i] = convertToJson(arrayValue.get(i));
+            }
+            return ValueCreator.createArrayValue(members, arrayType);
+        }
+        return JsonUtils.convertToJson(value);
     }
 
     private static BMap<BString, Object> mergeOriginalAndCurrentAnnotations(
@@ -777,17 +808,17 @@ public class DataUtils {
             case TypeTags.RECORD_TYPE_TAG -> {
                 BMap<BString, Object> jsonMap = ValueCreator.createMapValue(Constants.JSON_MAP_TYPE);
                 for (Map.Entry<BString, Object> entry : input.entrySet()) {
-                    List<BMap<BString, Object>> records = new ArrayList<>();
+                    List<Object> records = new ArrayList<>();
                     BArray arrayValue = (BArray) entry.getValue();
                     for (int i = 0; i < arrayValue.getLength(); i++) {
                         BMap<BString, Object> record = addFields(((BMap<BString, Object>) arrayValue.get(i)),
                                 elementType, contentFieldName);
                         BMap<BString, Object> parentRecord = processParentAnnotation(referedType, record);
                         // Remove parent element
-                        records.add((BMap<BString, Object>) parentRecord.get(parentRecord.getKeys()[0]));
+                        records.add(convertToJson(parentRecord.get(parentRecord.getKeys()[0])));
                     }
-                    jsonMap.put(entry.getKey(), ValueCreator.createArrayValue(records.toArray(),
-                            TypeCreator.createArrayType(referedType)));
+                    jsonMap.put(entry.getKey(),
+                            ValueCreator.createArrayValue(records.toArray(), PredefinedTypes.TYPE_JSON_ARRAY));
                 }
                 return jsonMap;
             }
@@ -1182,7 +1213,8 @@ public class DataUtils {
                 memberName = namespacedName != null ? namespacedName
                         : getElementName(memberRecordType.getAnnotations(), keyName);
                 memberValue = addFields((BMap<BString, Object>) member, memberType, contentFieldName,
-                        createArrayMember(memberName, nameEachMember, memberTypes));
+                        createArrayMember(memberName, nameEachMember || isRenamed(memberName, keyName),
+                                memberTypes));
                 if (namespacedName == null) {
                     processParentAnnotation(memberRecordType, memberValue);
                 }
@@ -1211,7 +1243,8 @@ public class DataUtils {
 
         String firstName = memberNames.stream().filter(Objects::nonNull).findFirst().orElse(keyName);
         // A union array keeps the field name, so that its type can still be found, and each member carries its own.
-        boolean sameName = !isUnionArray
+        // A record type's @Name renames only the members, as the field name finds the field's type.
+        boolean sameName = !isUnionArray && !isRenamed(firstName, keyName)
                 && memberNames.stream().allMatch(name -> name == null || name.equals(firstName));
         record.put(StringUtils.fromString(sameName ? firstName : keyName), ValueCreator.createArrayValue(
                 members.toArray(), TypeCreator.createArrayType(Constants.JSON_ARRAY_TYPE)));
@@ -1248,6 +1281,11 @@ public class DataUtils {
                                                   BMap<BString, Object> element) {
         return addAttributeToRecord((BString) namespaceAnnotation.get(Constants.PREFIX),
                 (BString) namespaceAnnotation.get(Constants.URI), name, element);
+    }
+
+    private static boolean isRenamed(String elementName, String fieldName) {
+        return !elementName.substring(elementName.indexOf(Constants.COLON) + 1)
+                .equals(fieldName.substring(fieldName.indexOf(Constants.COLON) + 1));
     }
 
     private static BMap<BString, Object> createArrayMember(String elementName, boolean isNamed,
