@@ -142,6 +142,11 @@ function testAnonymousRecordRootDoesNotDependOnNilFields() returns error? {
     test:assertEquals(check toXml(nestedNil), xml `<inner><q>Q</q></inner>`);
 }
 
+type AnonNamedWithNilableRenamedRecord record {|
+    AnonRenamedFirst? r;
+    string z;
+|};
+
 @test:Config {groups: ["toXmlAnonymous"]}
 function testLoneNilFieldIsAnEmptyElementNamedAfterTheField() returns error? {
     record {| @Namespace {uri: "http://x", prefix: "p"} string? n; |} namespaced = {n: ()};
@@ -150,6 +155,42 @@ function testLoneNilFieldIsAnEmptyElementNamedAfterTheField() returns error? {
     test:assertEquals(check toXml(xmlField), xml `<x/>`);
     record {| string? \#content; |} text = {\#content: ()};
     test:assertEquals(check toXml(text), xml ``);
+}
+
+@Name {value: "Limited"}
+type AnonRenamedWithElementLimit record {|
+    @Element {maxOccurs: 1}
+    string[] v;
+|};
+
+type AnonRenamedUnion AnonRenamedFirst|AnonRenamedSecond;
+
+@Name {value: "Limited"}
+type AnonRenamedWithoutElementLimit record {|
+    string[] v;
+|};
+
+@test:Config {groups: ["toXmlAnonymous"]}
+function testNilableFieldOfARenamedRecordType() returns error? {
+    record {| AnonRenamedFirst? r; |} anon = {r: {a: "x"}};
+    test:assertEquals(check toXml(anon), xml `<First><a>x</a></First>`);
+    AnonNamedWithNilableRenamedRecord named = {r: {a: "x"}, z: "Z"};
+    test:assertEquals(check toXml(named),
+            xml `<AnonNamedWithNilableRenamedRecord><First><a>x</a></First><z>Z</z></AnonNamedWithNilableRenamedRecord>`);
+    record {| AnonRenamedUnion? r; string z; |} nestedUnion = {r: {a: "x"}, z: "Z"};
+    test:assertEquals(check toXml(nestedUnion), xml `<root><First><a>x</a></First><z>Z</z></root>`);
+    record {| AnonRenamedWithElementLimit? r; |} limited = {r: {v: ["a", "b"]}};
+    xml|Error tooMany = toXml(limited);
+    test:assertTrue(tooMany is Error, "Expected the @Element limit of the record type to apply");
+    record {| (AnonRenamedWithElementLimit|AnonRenamedWithoutElementLimit)? r; |} sharedName =
+            {r: <AnonRenamedWithoutElementLimit>{v: ["a", "b"]}};
+    test:assertEquals(check toXml(sharedName), xml `<Limited><v>a</v><v>b</v></Limited>`);
+    record {| AnonRenamedWithElementLimit? x; AnonRenamedWithoutElementLimit...; |} restEntry =
+            {x: (), "Limited": {v: ["a", "b"]}};
+    test:assertEquals(check toXml(restEntry), xml `<root><Limited><v>a</v><v>b</v></Limited></root>`);
+    record {| AnonRenamedWithElementLimit? x; AnonRenamedWithoutElementLimit y; |} sameNameInTwoFields =
+            {x: (), y: {v: ["a", "b"]}};
+    test:assertEquals(check toXml(sameNameInTwoFields), xml `<root><Limited><v>a</v><v>b</v></Limited></root>`);
 }
 
 @test:Config {groups: ["toXmlAnonymous"]}
