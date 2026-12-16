@@ -24,6 +24,7 @@ import io.ballerina.tools.diagnostics.DiagnosticSeverity;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -94,19 +95,11 @@ public class CompilerPluginTest {
         List<Diagnostic> errorDiagnosticsList = diagnosticResult.diagnostics().stream()
                 .filter(r -> r.diagnosticInfo().severity().equals(DiagnosticSeverity.ERROR))
                 .collect(Collectors.toList());
-        Assert.assertEquals(errorDiagnosticsList.size(), 6);
-        Assert.assertEquals(getErrorMessage(errorDiagnosticsList, 0),
-                "invalid type: expected a record type");
-        Assert.assertEquals(getErrorMessage(errorDiagnosticsList, 1),
-                "invalid field: duplicate field found");
-        Assert.assertEquals(getErrorMessage(errorDiagnosticsList, 2),
-                "invalid field: duplicate field found");
-        Assert.assertEquals(getErrorMessage(errorDiagnosticsList, 3),
-                "invalid type: expected a record type");
-        Assert.assertEquals(getErrorMessage(errorDiagnosticsList, 4),
-                "invalid field: duplicate field found");
-        Assert.assertEquals(getErrorMessage(errorDiagnosticsList, 5),
-                "invalid field: duplicate field found");
+        // A map member is a valid target, so only the duplicate fields of the record members are reported.
+        Assert.assertEquals(errorDiagnosticsList.size(), 4);
+        for (int i = 0; i < 4; i++) {
+            Assert.assertEquals(getErrorMessage(errorDiagnosticsList, i), "invalid field: duplicate field found");
+        }
     }
 
     @Test
@@ -244,7 +237,25 @@ public class CompilerPluginTest {
                 .filter(r -> r.diagnosticInfo().severity().equals(DiagnosticSeverity.ERROR))
                 .filter(diagnostic -> diagnostic.diagnosticInfo().messageFormat()
                         .equals(XmldataDiagnosticCodes.UNSUPPORTED_XPATH_TYPE.getMessage())).toList();
-        Assert.assertEquals(expectedTypeErrors.size(), 4);
+        Assert.assertEquals(expectedTypeErrors.size(), 2);
     }
 
+    @Test
+    public void testDependentlyTypedCallsInAllContexts() {
+        DiagnosticResult diagnosticResult =
+                CompilerPluginTestUtils.loadPackage("sample_package_15").getCompilation().diagnosticResult();
+        List<Diagnostic> errorDiagnosticsList = diagnosticResult.diagnostics().stream()
+                .filter(r -> r.diagnosticInfo().severity().equals(DiagnosticSeverity.ERROR))
+                .collect(Collectors.toList());
+        // Mapping targets, including unions with map members, nested union aliases and recursive types, are valid in
+        // every context; a readonly target is not, the records of a map member are validated, and each call reports
+        // once.
+        List<String> diagnostics = errorDiagnosticsList.stream()
+                .sorted(Comparator.comparingInt(diagnostic -> diagnostic.location().lineRange().startLine().line()))
+                .map(diagnostic -> (diagnostic.location().lineRange().startLine().line() + 1) + ": "
+                        + diagnostic.diagnosticInfo().messageFormat())
+                .toList();
+        Assert.assertEquals(diagnostics, List.of("87: " + XmldataDiagnosticCodes.UNSUPPORTED_XPATH_TYPE.getMessage(),
+                "141: invalid type: expected a record type", "147: invalid field: duplicate field found"));
+    }
 }

@@ -41,6 +41,9 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#7389] Fix `toXml` dropping the namespace of an array field](https://github.com/ballerina-platform/ballerina-library/issues/7389)
 - [[#6689] Fix `toXml` dropping the namespaces of record members of a union-typed array field](https://github.com/ballerina-platform/ballerina-library/issues/6689)
 - Fix concurrent `toXml` calls with different `textFieldName` values writing each other's text field name
+- [[#8457] Mark the package as GraalVM compatible](https://github.com/ballerina-platform/ballerina-library/issues/8457)
+- [[#7781] Fix the compiler plugin missing `parseString`, `parseBytes`, `parseStream`, `parseAsType` and `transform` calls outside a top-level variable declaration](https://github.com/ballerina-platform/ballerina-library/issues/7781)
+- [[#7781] Fix the compiler plugin reporting `invalid type: expected a record type` for parse targets that the type checker accepts, such as a union with a `map` member or a nested union alias, and validate the records of a `map` member](https://github.com/ballerina-platform/ballerina-library/issues/7781)
 
 ### Changed
 - [[#9506] Return an error naming the attribute when the value of a required `@xmldata:Attribute` field does not convert to its type, instead of setting the field to a filler value. As before, a value that does not convert leaves an optional attribute field out, keeps a default value, and gives `()` for a nilable attribute field](https://github.com/ballerina-platform/ballerina-library/issues/9506)
@@ -59,6 +62,7 @@ This file contains all the notable changes done to the Ballerina XML Data packag
 - [[#9826] An empty element such as `<a/>` for an `int|string` or `""|"A"` field now fails; before, the field was set to `()`, which its type does not allow](https://github.com/ballerina-platform/ballerina-library/issues/9826)
 - `toXml` now applies the annotations of the member record type to each record in a union-typed array field, as it already did for a record-typed array field: `@Name` and `@Namespace` on the type, and `@Name`, `@Namespace` and `@Attribute` on its fields
 - `toXml` now names each member of a record array field with `@Namespace` after the field, as it already did for a single record field, instead of the record type's `@Name`, and no longer adds the record type's namespace declarations to it
+- The compiler plugin now validates `parseString`, `parseBytes`, `parseStream`, `parseAsType` and `transform` calls in every context, such as call arguments, return statements, nested blocks and default values. Code that built with 1.7.x now fails to build if the expected type of such a call has invalid `@xmldata` annotations, such as duplicate element names, or is a `transform` target that XPath results cannot be projected to
 
 ## [1.7.1] - 2026-10-16
 ### Changed
