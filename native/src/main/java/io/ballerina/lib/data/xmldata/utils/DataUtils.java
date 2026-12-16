@@ -39,6 +39,7 @@ import io.ballerina.runtime.api.types.TupleType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.types.UnionType;
+import io.ballerina.runtime.api.utils.JsonUtils;
 import io.ballerina.runtime.api.utils.StringUtils;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.utils.ValueUtils;
@@ -89,6 +90,8 @@ public class DataUtils {
     private static final String VALUE = "value";
     // Owns the map types that carry the element name of an array member from toXml's record processing to ToXmlUtils.
     private static final Module ARRAY_MEMBER_MODULE = new Module("ballerina", "data.xmldata.arrayMember", "0");
+    private static final MapType ROOT_RECORD_TYPE = TypeCreator.createMapType("rootRecord",
+            PredefinedTypes.TYPE_JSON, new Module("ballerina", "data.xmldata.rootRecord", "0"));
 
     @SuppressWarnings("unchecked")
     public static QualifiedName validateAndGetXmlNameFromRecordAnnotation(RecordType recordType, String recordName,
@@ -702,7 +705,17 @@ public class DataUtils {
         return ValueCreator.createXmlText(text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
     }
 
-    public static Object getModifiedRecord(BMap<BString, Object> input, BString textFieldName, BTypedesc type) {
+    public static Object getModifiedRecord(BMap<BString, Object> input, BString textFieldName, BTypedesc type,
+                                           boolean isXmlValueMap) {
+        try {
+            return processRecordForXml(input, textFieldName, type, isXmlValueMap);
+        } catch (BError e) {
+            return DiagnosticLog.toXmlError(e);
+        }
+    }
+
+    private static Object processRecordForXml(BMap<BString, Object> input, BString textFieldName, BTypedesc type,
+                                              boolean isXmlValueMap) {
         Type describingType = type.getDescribingType();
         Type referredType = TypeUtils.getReferredType(describingType);
         String contentFieldName = textFieldName.getValue();
@@ -711,7 +724,16 @@ public class DataUtils {
             Type constraintType = TypeUtils.getReferredType(((MapType) describingType).getConstrainedType());
             switch (constraintType.getTag()) {
                 case TypeTags.ARRAY_TAG -> {
-                    return processArrayValue(input, (ArrayType) constraintType, contentFieldName);
+                    BMap<BString, Object> arrayValues =
+                            processArrayValue(input, (ArrayType) constraintType, contentFieldName);
+                    if (arrayValues.getType() != Constants.JSON_MAP_TYPE) {
+                        return arrayValues;
+                    }
+                    // Passed on as it is, as toJson would drop the element names the member map types carry.
+                    BArray jsonArray = ValueCreator.createArrayValue(PredefinedTypes.TYPE_JSON_ARRAY);
+                    jsonArray.append(arrayValues);
+                    jsonArray.append(null);
+                    return jsonArray;
                 }
                 case TypeTags.MAP_TAG -> {
                     BMap<BString, Object> jsonMap =
@@ -732,11 +754,91 @@ public class DataUtils {
             BMap<BString, Object> recordField = addFields(input, describingType, contentFieldName);
             BMap<BString, Object> processedRecord = processParentAnnotation(describingType, recordField);
             BString rootTagName = processedRecord.getKeys()[0];
-            jsonArray.append(processedRecord.get(rootTagName));
+            jsonArray.append(markIfAttributeOnly(input, (RecordType) referredType,
+                    (BMap<BString, Object>) processedRecord.get(rootTagName)));
             jsonArray.append(rootTagName);
             return jsonArray;
         }
+        Type impliedType = TypeUtils.getImpliedType(describingType);
+        if (impliedType instanceof RecordType && !isXmlValueMap) {
+            // An anonymous record has no name for the root element, so only its fields are processed. Values
+            // the fields leave as they are, such as tables, are converted as before.
+            BArray jsonArray = ValueCreator.createArrayValue(PredefinedTypes.TYPE_JSON_ARRAY);
+            jsonArray.append(processAnonymousRecordFields(input, (RecordType) impliedType, contentFieldName,
+                    (BMap<BString, Object>) convertToJson(addFields(input, impliedType, contentFieldName))));
+            jsonArray.append(null);
+            return jsonArray;
+        }
         return input;
+    }
+
+    // Only the input tells whether a lone attribute_ key came from an @Attribute field or is a field named like one.
+    private static BMap<BString, Object> markIfAttributeOnly(BMap<BString, Object> input, RecordType recordType,
+                                                             BMap<BString, Object> fields) {
+        if (fields.size() != 1) {
+            return fields;
+        }
+        BString key = fields.getKeys()[0];
+        if (!key.getValue().startsWith(ATTRIBUTE_PREFIX) || !hasAttributeField(recordType)
+                || recordType.getFields().containsKey(key.getValue()) && input.get(key) != null) {
+            return fields;
+        }
+        return asRootRecord(fields);
+    }
+
+    // Whether the root element is `root` is decided from the fields in the input, nil ones included, as before nil
+    // fields were dropped.
+    private static BMap<BString, Object> processAnonymousRecordFields(BMap<BString, Object> input,
+                                                                      RecordType recordType, String contentFieldName,
+                                                                      BMap<BString, Object> fields) {
+        if (hasAttributeField(recordType) || input.size() > 1) {
+            return asRootRecord(fields);
+        }
+        if (fields.isEmpty() && input.size() == 1 && input.values().iterator().next() == null) {
+            addEmptyElement(input.getKeys()[0], contentFieldName, fields);
+        }
+        return fields;
+    }
+
+    // A lone nil field is still written as an empty element named after the field, as before nil fields were dropped.
+    private static void addEmptyElement(BString key, String contentFieldName, BMap<BString, Object> fields) {
+        if (!key.getValue().equals(contentFieldName)) {
+            fields.put(key, null);
+        }
+    }
+
+    private static BMap<BString, Object> asRootRecord(BMap<BString, Object> fields) {
+        BMap<BString, Object> rootRecord = ValueCreator.createMapValue(ROOT_RECORD_TYPE);
+        for (Map.Entry<BString, Object> entry : fields.entrySet()) {
+            rootRecord.put(entry.getKey(), entry.getValue());
+        }
+        return rootRecord;
+    }
+
+    public static boolean isRootRecord(Object node) {
+        return node instanceof BMap<?, ?> mapNode && mapNode.getType() == ROOT_RECORD_TYPE;
+    }
+
+    // JsonUtils.convertToJson copies maps as map<json>, which drops the element names of array members.
+    @SuppressWarnings("unchecked")
+    private static Object convertToJson(Object value) {
+        if (value instanceof BMap<?, ?> mapValue && (mapValue.getType() == Constants.JSON_MAP_TYPE
+                || getArrayMemberElementName(mapValue) != null)) {
+            BMap<BString, Object> jsonMap = ValueCreator.createMapValue((MapType) mapValue.getType());
+            for (Map.Entry<BString, Object> entry : ((BMap<BString, Object>) mapValue).entrySet()) {
+                jsonMap.put(entry.getKey(), convertToJson(entry.getValue()));
+            }
+            return jsonMap;
+        }
+        if (value instanceof BArray arrayValue && arrayValue.getType() instanceof ArrayType arrayType
+                && arrayType.getElementType() == Constants.JSON_ARRAY_TYPE) {
+            Object[] members = new Object[arrayValue.size()];
+            for (int i = 0; i < members.length; i++) {
+                members[i] = convertToJson(arrayValue.get(i));
+            }
+            return ValueCreator.createArrayValue(members, arrayType);
+        }
+        return JsonUtils.convertToJson(value);
     }
 
     private static BMap<BString, Object> mergeOriginalAndCurrentAnnotations(
@@ -766,17 +868,17 @@ public class DataUtils {
             case TypeTags.RECORD_TYPE_TAG -> {
                 BMap<BString, Object> jsonMap = ValueCreator.createMapValue(Constants.JSON_MAP_TYPE);
                 for (Map.Entry<BString, Object> entry : input.entrySet()) {
-                    List<BMap<BString, Object>> records = new ArrayList<>();
+                    List<Object> records = new ArrayList<>();
                     BArray arrayValue = (BArray) entry.getValue();
                     for (int i = 0; i < arrayValue.getLength(); i++) {
                         BMap<BString, Object> record = addFields(((BMap<BString, Object>) arrayValue.get(i)),
                                 elementType, contentFieldName);
                         BMap<BString, Object> parentRecord = processParentAnnotation(referedType, record);
                         // Remove parent element
-                        records.add((BMap<BString, Object>) parentRecord.get(parentRecord.getKeys()[0]));
+                        records.add(convertToJson(parentRecord.get(parentRecord.getKeys()[0])));
                     }
-                    jsonMap.put(entry.getKey(), ValueCreator.createArrayValue(records.toArray(),
-                            TypeCreator.createArrayType(referedType)));
+                    jsonMap.put(entry.getKey(),
+                            ValueCreator.createArrayValue(records.toArray(), PredefinedTypes.TYPE_JSON_ARRAY));
                 }
                 return jsonMap;
             }
@@ -830,6 +932,7 @@ public class DataUtils {
                 processRecordField(fields.get(key).getFieldType(), mergedAnnotations, recordValue, entry, key, value,
                         contentFieldName);
             } else {
+                checkAttributeNotWritten(recordValue, entry.getKey());
                 recordValue.put(StringUtils.fromString(key), value);
             }
         }
@@ -984,6 +1087,7 @@ public class DataUtils {
         if (!annotationRecord.isEmpty()) {
             subRecordValue.put(annotationRecord.getKeys()[0], annotationRecord.get(annotationRecord.getKeys()[0]));
         }
+        checkAttributeNotWritten(recordValue, StringUtils.fromString(key));
         recordValue.put(StringUtils.fromString(key), subRecordValue);
     }
 
@@ -1020,6 +1124,17 @@ public class DataUtils {
             }
         }
         return new QName("", key, "");
+    }
+
+    private static boolean hasAttributeField(RecordType recordType) {
+        BMap<BString, Object> annotations = recordType.getAnnotations();
+        for (String fieldName : recordType.getFields().keySet()) {
+            if (isAttributeField(StringUtils.fromString(Constants.FIELD + fieldName.replaceAll(
+                    Constants.RECORD_FIELD_NAME_ESCAPE_CHAR_REGEX, "\\\\$0")), annotations)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @SuppressWarnings("unchecked")
@@ -1063,7 +1178,11 @@ public class DataUtils {
                                       BMap<BString, Object> record, Object value, RecordType childType,
                                       String contentFieldName) {
         BMap<BString, Object> parentRecordAnnotations = ValueCreator.createMapValue(Constants.JSON_MAP_TYPE);
-        BMap<BString, Object> annotation = childType.getAnnotations();
+        // A copy, as the annotations of the field would otherwise stay on the record type for later calls.
+        BMap<BString, Object> annotation = ValueCreator.createMapValue();
+        for (Map.Entry<BString, Object> entry : childType.getAnnotations().entrySet()) {
+            annotation.put(entry.getKey(), entry.getValue());
+        }
         if (!parentAnnotations.isEmpty()) {
             annotation.merge(getFieldNamespaceAndNameAnnotations(key, parentAnnotations), true);
             processSubRecordAnnotation(parentAnnotations, parentRecordAnnotations);
@@ -1077,6 +1196,7 @@ public class DataUtils {
         } else {
             key = getElementName(annotation, key);
         }
+        checkAttributeNotWritten(record, StringUtils.fromString(key));
         record.put(StringUtils.fromString(key), subRecord);
 
         if (!parentRecordAnnotations.isEmpty()) {
@@ -1095,7 +1215,9 @@ public class DataUtils {
                 + (localPart.getValue().replaceAll(Constants.RECORD_FIELD_NAME_ESCAPE_CHAR_REGEX, "\\\\$0")));
         BMap<BString, Object> currentValue;
         BString prevKey = key;
-        if (record.containsKey(key)) {
+        // A namespaced field's element holds its namespace declarations before its value is added as the text. An
+        // attribute has no such element.
+        if (record.get(key) instanceof BMap && !isAttributeField(annotationKey, annotations)) {
             currentValue = (BMap<BString, Object>) record.get(key);
             prevKey = key;
             key = StringUtils.fromString(contentFieldName);
@@ -1112,13 +1234,30 @@ public class DataUtils {
             if (key.getValue().equals(contentFieldName)) {
                 currentValue.put(formattedContentFieldName, value);
                 if (!keyName.equals(prevKeyValue)) {
+                    checkAttributeNotWritten(record, formattedKeyName);
                     record.put(formattedKeyName, record.remove(prevKey));
                 }
             } else {
+                checkAttributeNotWritten(currentValue, formattedKeyName);
                 currentValue.put(formattedKeyName, value);
             }
         } else {
+            checkAttributeNotWritten(currentValue, key);
             currentValue.put(key, value);
+        }
+    }
+
+    // Namespace declarations are not checked, as fields with the same namespace each declare it.
+    private static boolean isNamespaceDeclaration(String attributeKey) {
+        String name = attributeKey.substring(ATTRIBUTE_PREFIX.length());
+        return name.equals("xmlns") || name.startsWith("xmlns:");
+    }
+
+    private static void checkAttributeNotWritten(BMap<BString, Object> record, BString key) {
+        String name = key.getValue();
+        if (name.startsWith(ATTRIBUTE_PREFIX) && !isNamespaceDeclaration(name) && record.containsKey(key)) {
+            throw DiagnosticLog.createXmlError("more than one field gives the attribute '"
+                    + name.substring(ATTRIBUTE_PREFIX.length()) + "'");
         }
     }
 
@@ -1156,7 +1295,8 @@ public class DataUtils {
                 memberName = namespacedName != null ? namespacedName
                         : getElementName(memberRecordType.getAnnotations(), keyName);
                 memberValue = addFields((BMap<BString, Object>) member, memberType, contentFieldName,
-                        createArrayMember(memberName, nameEachMember, memberTypes));
+                        createArrayMember(memberName, nameEachMember || isRenamed(memberName, keyName),
+                                memberTypes));
                 if (namespacedName == null) {
                     processParentAnnotation(memberRecordType, memberValue);
                 }
@@ -1185,9 +1325,12 @@ public class DataUtils {
 
         String firstName = memberNames.stream().filter(Objects::nonNull).findFirst().orElse(keyName);
         // A union array keeps the field name, so that its type can still be found, and each member carries its own.
-        boolean sameName = !isUnionArray
+        // A record type's @Name renames only the members, as the field name finds the field's type.
+        boolean sameName = !isUnionArray && !isRenamed(firstName, keyName)
                 && memberNames.stream().allMatch(name -> name == null || name.equals(firstName));
-        record.put(StringUtils.fromString(sameName ? firstName : keyName), ValueCreator.createArrayValue(
+        BString arrayKey = StringUtils.fromString(sameName ? firstName : keyName);
+        checkAttributeNotWritten(record, arrayKey);
+        record.put(arrayKey, ValueCreator.createArrayValue(
                 members.toArray(), TypeCreator.createArrayType(Constants.JSON_ARRAY_TYPE)));
         if (!annotationRecord.isEmpty()) {
             record.put(annotationRecord.getKeys()[0],
@@ -1222,6 +1365,11 @@ public class DataUtils {
                                                   BMap<BString, Object> element) {
         return addAttributeToRecord((BString) namespaceAnnotation.get(Constants.PREFIX),
                 (BString) namespaceAnnotation.get(Constants.URI), name, element);
+    }
+
+    private static boolean isRenamed(String elementName, String fieldName) {
+        return !elementName.substring(elementName.indexOf(Constants.COLON) + 1)
+                .equals(fieldName.substring(fieldName.indexOf(Constants.COLON) + 1));
     }
 
     private static BMap<BString, Object> createArrayMember(String elementName, boolean isNamed,
@@ -1408,6 +1556,7 @@ public class DataUtils {
         } else {
             BMap<BString, Object> nextMapValue = ValueCreator.createMapValue(Constants.JSON_MAP_TYPE);
             key = addAttributeToRecord(prefix, uri, key, nextMapValue);
+            checkAttributeNotWritten(subRecord, StringUtils.fromString(key));
             subRecord.put(StringUtils.fromString(key), nextMapValue);
         }
         return qName;

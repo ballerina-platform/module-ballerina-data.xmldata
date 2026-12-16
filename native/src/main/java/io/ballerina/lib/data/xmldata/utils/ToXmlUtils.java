@@ -47,6 +47,7 @@ import org.ballerinalang.langlib.xml.CreateText;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -69,7 +70,7 @@ public class ToXmlUtils {
             BString rootTagBstring =
                     StringUtils.fromString(rootTag == null ? Constants.EMPTY_STRING : rootTag.toString());
 
-            if (!isSingleRecordMember(jsonValue)) {
+            if (!isSingleRecordMember(jsonValue) || DataUtils.isRootRecord(jsonValue)) {
                 addNamespaces(allNamespaces, getNamespacesMap(jsonValue, options, getEmptyStringMap()));
                 return getElementFromRecordMember(
                         rootTag == null ? StringUtils.fromString(Constants.ROOT) : rootTagBstring,
@@ -479,9 +480,9 @@ public class ToXmlUtils {
                     return fields.get(recordKey).getFieldType();
                 }
 
-                Optional<String> fieldName = getFieldFromRecordNameAnnotation(fields, recordKey);
-                if (!(fieldName.isEmpty()) && fields.containsKey(fieldName.get())) {
-                    return fields.get(fieldName.get()).getFieldType();
+                Optional<Type> namedFieldType = getFieldTypeFromRecordNameAnnotation(fields, recordKey);
+                if (namedFieldType.isPresent()) {
+                    return namedFieldType.get();
                 }
 
                 Optional<Type> anyFieldType = getTypeFromAnyAnnotatedField(recordType, fields, recordKey);
@@ -493,6 +494,10 @@ public class ToXmlUtils {
                 if (restFieldType != null) {
                     return restFieldType;
                 }
+                Optional<Type> namedMemberType = getUnionMemberTypeFromRecordNameAnnotation(fields, recordKey);
+                if (namedMemberType.isPresent()) {
+                    return namedMemberType.get();
+                }
                 throw DiagnosticLog.createXmlError("Invalid xml provided");
             }
             return type;
@@ -501,21 +506,54 @@ public class ToXmlUtils {
         }
     }
 
-    private static Optional<String> getFieldFromRecordNameAnnotation(Map<String, Field> fields, String recordKey) {
-        for (Field field: fields.values()) {
-            Type fieldType = TypeUtils.getReferredType(field.getFieldType());
-            if (fieldType instanceof RecordType recordType) {
-                for (Map.Entry<BString, Object> annotation: recordType.getAnnotations().entrySet()) {
-                    if (DataUtils.isNameAnnotationKey(annotation.getKey().getValue())) {
-                        String name = ((BMap<BString, Object>) annotation.getValue()).get(Constants.VALUE).toString();
-                        if (name.equals(recordKey)) {
-                            return Optional.of(field.getFieldName());
-                        }
-                    }
-                }
+    private static Optional<Type> getFieldTypeFromRecordNameAnnotation(Map<String, Field> fields, String recordKey) {
+        for (Field field : fields.values()) {
+            if (TypeUtils.getImpliedType(field.getFieldType()) instanceof RecordType recordType
+                    && hasNameAnnotation(recordType, recordKey)) {
+                return Optional.of(field.getFieldType());
             }
         }
         return Optional.empty();
+    }
+
+    private static Optional<Type> getUnionMemberTypeFromRecordNameAnnotation(Map<String, Field> fields,
+                                                                            String recordKey) {
+        for (Field field : fields.values()) {
+            Type fieldType = TypeUtils.getImpliedType(field.getFieldType());
+            if (!(fieldType instanceof UnionType)) {
+                continue;
+            }
+            List<Type> recordTypes = new ArrayList<>();
+            addRecordMemberTypes(fieldType, recordTypes);
+            List<Type> namedTypes = recordTypes.stream()
+                    .filter(memberType -> hasNameAnnotation((RecordType) TypeUtils.getImpliedType(memberType),
+                            recordKey)).toList();
+            if (!namedTypes.isEmpty()) {
+                // Only the field's own type fits every member that has the name.
+                return Optional.of(namedTypes.size() == 1 ? namedTypes.get(0) : field.getFieldType());
+            }
+        }
+        return Optional.empty();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean hasNameAnnotation(RecordType recordType, String name) {
+        for (Map.Entry<BString, Object> annotation: recordType.getAnnotations().entrySet()) {
+            if (DataUtils.isNameAnnotationKey(annotation.getKey().getValue())
+                    && ((BMap<BString, Object>) annotation.getValue()).get(Constants.VALUE).toString().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void addRecordMemberTypes(Type type, List<Type> recordTypes) {
+        Type impliedType = TypeUtils.getImpliedType(type);
+        if (impliedType instanceof UnionType unionType) {
+            unionType.getMemberTypes().forEach(memberType -> addRecordMemberTypes(memberType, recordTypes));
+        } else if (impliedType instanceof RecordType) {
+            recordTypes.add(type);
+        }
     }
 
     private static Optional<Type> getTypeFromAnyAnnotatedField(RecordType parentRecordType,
@@ -718,16 +756,14 @@ public class ToXmlUtils {
         String attributePrefixStr = attributePrefix.toString();
         String userAttributePrefixStr = userAttributePrefix.toString();
         String keyStr = key.toString();
-        int startIndex = 1;
-
         if (!attributePrefixStr.equals(ATTRIBUTE_PREFIX.toString())) {
-            return (long) startIndex;
+            return 1L;
         }
 
-        int location = userAttributePrefixStr.equals(Constants.EMPTY_STRING) ? keyStr.indexOf("_")
-                : keyStr.indexOf(userAttributePrefixStr);
-        if (location != -1) {
-            startIndex = location + 1;
+        // The internal prefix comes first, then the user's prefix if the key came from a user attribute key.
+        int startIndex = keyStr.startsWith(attributePrefixStr) ? attributePrefixStr.length() : 0;
+        if (!userAttributePrefixStr.isEmpty() && keyStr.startsWith(userAttributePrefixStr, startIndex)) {
+            startIndex += userAttributePrefixStr.length();
         }
         return (long) startIndex;
     }
