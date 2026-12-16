@@ -1137,7 +1137,7 @@ class XmlParser {
         xmlParserData.attributeHierarchy.push(new QualifiedNameMap<>(new HashMap<>()));
         xmlParserData.fieldHierarchy.push(new QualifiedNameMap<>(new HashMap<>()));
         xmlParserData.visitedFieldHierarchy.push(new QualifiedNameMap<>(new HashMap<>()));
-        xmlParserData.recordTypeStack.push(null);
+        xmlParserData.recordTypeStack.push(xmlParserData.rootRecord);
         xmlParserData.xsdModelGroupInfo.push(new HashMap<>());
         xmlParserData.xmlElementInfo.push(new HashMap<>());
         BMap<BString, Object> currentNode = xmlParserData.currentNode;

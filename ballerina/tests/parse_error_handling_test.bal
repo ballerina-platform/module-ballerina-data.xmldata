@@ -126,3 +126,39 @@ function testModuleErrorIsNotWrapped() {
     test:assertEquals((<error>result).message(), "undefined field 'age' in record 'data.xmldata:PersonWithName'");
     test:assertTrue((<error>result).cause() is ());
 }
+
+type AnydataFieldThenStrict record {|
+    anydata x;
+|};
+
+type JsonFieldThenStrict record {|
+    json x;
+|};
+
+type MapFieldThenStrict record {|
+    map<anydata> x;
+|};
+
+// https://github.com/ballerina-platform/ballerina-library/issues/10048
+@test:Config {groups: ["parseErrors"]}
+function testRecordNameInErrorAfterMappingField() {
+    AnydataFieldThenStrict|error r1 = parseString("<R><x>1</x><bad/></R>", {allowDataProjection: false});
+    test:assertTrue(r1 is Error);
+    test:assertEquals((<error>r1).message(),
+            "undefined field 'bad' in record 'data.xmldata:AnydataFieldThenStrict'");
+
+    JsonFieldThenStrict|error r2 = parseString("<R><x>1</x><bad/></R>", {allowDataProjection: false});
+    test:assertTrue(r2 is Error);
+    test:assertEquals((<error>r2).message(),
+            "undefined field 'bad' in record 'data.xmldata:JsonFieldThenStrict'");
+
+    MapFieldThenStrict|error r3 = parseString("<R><x><a>1</a></x><bad/></R>", {allowDataProjection: false});
+    test:assertTrue(r3 is Error);
+    test:assertEquals((<error>r3).message(),
+            "undefined field 'bad' in record 'data.xmldata:MapFieldThenStrict'");
+
+    AnydataFieldThenStrict|error r4 = parseAsType(xml `<R><x>1</x><bad/></R>`, {allowDataProjection: false});
+    test:assertTrue(r4 is Error);
+    test:assertEquals((<error>r4).message(),
+            "undefined field 'bad' in record 'data.xmldata:AnydataFieldThenStrict'");
+}
