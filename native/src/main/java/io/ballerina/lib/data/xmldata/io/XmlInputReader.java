@@ -20,7 +20,6 @@ package io.ballerina.lib.data.xmldata.io;
 import java.io.FilterReader;
 import java.io.IOException;
 import java.io.Reader;
-import java.nio.charset.CharacterCodingException;
 
 /**
  * Reads the XML source, rejecting the noncharacters U+FFFE and U+FFFF, which XML 1.0 excludes, and counting the
@@ -30,7 +29,6 @@ import java.nio.charset.CharacterCodingException;
  */
 public class XmlInputReader extends FilterReader {
 
-    private static final String INVALID_ENCODING = "Invalid byte sequence for the UTF-8 encoding";
     private long charactersRead = 0;
 
     public XmlInputReader(Reader reader) {
@@ -39,12 +37,7 @@ public class XmlInputReader extends FilterReader {
 
     @Override
     public int read() throws IOException {
-        int character;
-        try {
-            character = super.read();
-        } catch (CharacterCodingException e) {
-            throw new IOException(INVALID_ENCODING, e);
-        }
+        int character = super.read();
         if (character != -1) {
             validate((char) character);
             charactersRead++;
@@ -54,12 +47,7 @@ public class XmlInputReader extends FilterReader {
 
     @Override
     public int read(char[] buffer, int offset, int length) throws IOException {
-        int count;
-        try {
-            count = super.read(buffer, offset, length);
-        } catch (CharacterCodingException e) {
-            throw new IOException(INVALID_ENCODING, e);
-        }
+        int count = super.read(buffer, offset, length);
         for (int i = offset; i < offset + count; i++) {
             validate(buffer[i]);
         }
