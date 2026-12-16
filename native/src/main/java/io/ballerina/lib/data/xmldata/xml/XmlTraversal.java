@@ -938,6 +938,15 @@ class XmlTraversal {
                 indexes.put(fieldName, indexes.get(fieldName) + 1);
             }
 
+            if (DataUtils.isPastClosedArraySize(arrayType, fieldName, analyzerData)) {
+                DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(analyzerData.allowDataProjection);
+                Type referredElementType = TypeUtils.getReferredType(elementType);
+                if (analyzerData.allowDataProjection && referredElementType.getTag() != TypeTags.RECORD_TYPE_TAG
+                        && referredElementType.getTag() != TypeTags.UNION_TAG) {
+                    return;
+                }
+            }
+
             convertToArrayMemberType(xmlItem, fieldName, arrayType, elementType, mapValue, analyzerData);
         }
 

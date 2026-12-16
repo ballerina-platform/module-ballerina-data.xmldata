@@ -306,3 +306,27 @@ function testTooFewElementsInNilableClosedArrayField() returns error? {
     test:assertTrue(b is Error);
     test:assertEquals((<error>b).message(), "array size is not compatible with the expected size");
 }
+type ClosedIntArray record {|
+    int[1] a;
+|};
+
+@test:Config {groups: ["arrayFields"]}
+function testEmptyElementPastClosedArraySize() returns error? {
+    string input = "<r><a>1</a><a/></r>";
+    string expected = "array size is not compatible with the expected size";
+
+    ClosedIntArray|error a = parseString(input, {allowDataProjection: false});
+    test:assertTrue(a is Error);
+    test:assertEquals((<error>a).message(), expected);
+
+    ClosedIntArray|error b = parseAsType(xml `<r><a>1</a><a/></r>`,
+            {allowDataProjection: false});
+    test:assertTrue(b is Error);
+    test:assertEquals((<error>b).message(), expected);
+
+    ClosedIntArray c = check parseString("<r><a>1</a></r>");
+    test:assertEquals(c.a, [1]);
+
+    ClosedIntArray d = check parseAsType(xml `<r><a>1</a></r>`);
+    test:assertEquals(d.a, [1]);
+}

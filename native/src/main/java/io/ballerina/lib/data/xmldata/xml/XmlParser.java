@@ -1081,6 +1081,9 @@ class XmlParser {
                     HashMap<String, Integer> indexes = xmlParserData.arrayIndexes.peek();
                     indexes.put(fieldName, indexes.get(fieldName) + 1);
                 }
+                if (DataUtils.isPastClosedArraySize((ArrayType) fieldType, fieldName, xmlParserData)) {
+                    DataUtils.logArrayMismatchErrorIfProjectionNotAllowed(xmlParserData.allowDataProjection);
+                }
                 updateNextArrayMember(xmlStreamReader, xmlParserData, fieldName, fieldType,
                         ((ArrayType) fieldType).getElementType());
             }
