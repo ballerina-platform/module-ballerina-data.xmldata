@@ -123,6 +123,7 @@ class XSDValidator {
 
     private static Object validateXsdFromXsdRecord(BTypedesc xsdRecord, BXml xml) {
         try {
+            XmlTraversal.validateElementDepth(xml);
             Object result = XmlTraversal.traverse(xml, getDefaultSourceOptions(), xsdRecord);
             if (result instanceof BError e) {
                 throw DiagnosticLog.error(DiagnosticErrorCode.INVALID_XML, e.getMessage());

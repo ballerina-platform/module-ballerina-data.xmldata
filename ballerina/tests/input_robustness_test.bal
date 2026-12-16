@@ -15,6 +15,7 @@
 // under the License.
 
 import ballerina/test;
+type EmptyRecord record {};
 
 type SingleValue record {|
     string v;
@@ -235,4 +236,15 @@ function testParseStreamManyEmptyBlocks() {
     blocks.push("<r><v>x</v></r>".toBytes());
     SingleValue|error a = parseStream(blocks.toStream());
     test:assertEquals(a, {v: "x"});
+}
+
+@test:Config {groups: ["inputRobustness"]}
+function testValidateDepthLimit() {
+    Error? a = validate(nestedXmlValue(1001), EmptyRecord);
+    test:assertTrue(a is Error);
+    test:assertTrue((<Error>a).message().includes("Maximum Element Depth limit (1000) Exceeded"));
+
+    Error? b = validate(nestedXmlValue(2000), EmptyRecord);
+    test:assertTrue(b is Error);
+    test:assertTrue((<Error>b).message().includes("Maximum Element Depth limit (1000) Exceeded"));
 }
